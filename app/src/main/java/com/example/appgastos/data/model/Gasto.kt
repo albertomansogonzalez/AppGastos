@@ -1,0 +1,111 @@
+package com.example.appgastos.data.model
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToLong
+
+enum class TipoTransaccion {
+    INGRESO,
+    GASTO
+}
+
+data class ResumenMes(
+    val mesKey: String,
+    val mesDisplay: String,
+    val totalGastos: Double,
+    val totalIngresos: Double,
+    val totalNominas: Double,
+    val cantidadMovimientos: Int,
+    val totalAhorro: Double = 0.0,
+    val gastoNeto: Double = totalGastos - totalAhorro - (totalIngresos - totalNominas).coerceAtLeast(0.0)
+)
+
+data class Gasto(
+    val id: Long = 0,
+    val concepto: String,
+    val monto: Double,
+    val categoria: String,
+    val fecha: Long = System.currentTimeMillis(),
+    val iban: String? = null,
+    val tipo: TipoTransaccion = TipoTransaccion.GASTO
+) {
+    val esIngreso: Boolean get() = tipo == TipoTransaccion.INGRESO
+
+    val esNomina: Boolean get() {
+        val cat = categoria.lowercase().trim()
+        val con = concepto.lowercase().trim()
+        return cat.contains("nomina") || cat.contains("nómina") || cat.contains("salario") || cat.contains("sueldo") ||
+               con.contains("nomina") || con.contains("nómina") || con.contains("salario") || con.contains("sueldo")
+    }
+
+    val esAhorro: Boolean get() {
+        val cat = categoria.lowercase().trim()
+        val con = concepto.lowercase().trim()
+        return cat.contains("ahorro") || cat.contains("hucha") ||
+               con.contains("ahorro") || con.contains("hucha")
+    }
+
+    val mesKey: String get() = SimpleDateFormat("yyyy-MM", Locale.ROOT).format(Date(fecha))
+
+    val mesDisplay: String get() = SimpleDateFormat("MMMM yyyy", Locale.forLanguageTag("es-ES")).format(Date(fecha)).replaceFirstChar { it.uppercase() }
+
+    /**
+     * Comprueba si este movimiento coincide con otro (para detección de duplicados).
+     * Compara:
+     * - Tipo: INGRESO o GASTO.
+     * - Fecha: mismo día natural (formato yyyyMMdd).
+     * - Importe: redondeado a céntimos (para evitar diferencias de coma flotante).
+     * - Concepto: normalizado (sin espacios extra al inicio/fin, en minúsculas).
+     * - IBAN: si ambos tienen IBAN definido, deben coincidir. Si uno o ambos no tienen IBAN, se considera coincidente.
+     */
+    fun matches(other: Gasto): Boolean {
+        // 1. Tipo
+        if (tipo != other.tipo) return false
+
+        // 2. Importe en céntimos
+        val cents1 = (monto * 100).roundToLong()
+        val cents2 = (other.monto * 100).roundToLong()
+        if (cents1 != cents2) return false
+
+        // 3. Concepto normalizado
+        if (concepto.trim().lowercase() != other.concepto.trim().lowercase()) return false
+
+        // 4. Mismo día natural
+        val sdf = SimpleDateFormat("yyyyMMdd", Locale.ROOT)
+        if (sdf.format(Date(fecha)) != sdf.format(Date(other.fecha))) return false
+
+        // 5. IBAN (solo si ambos lo tienen definido)
+        val iban1 = iban?.trim()?.uppercase()?.replace(" ", "") ?: ""
+        val iban2 = other.iban?.trim()?.uppercase()?.replace(" ", "") ?: ""
+        if (iban1.isNotEmpty() && iban2.isNotEmpty() && iban1 != iban2) {
+            return false
+        }
+
+        return true
+    }
+
+    companion object {
+        /**
+         * Separa una lista de transacciones candidatas en nuevas vs ya existentes en la base de datos,
+         * respetando la multiplicidad (si en el extracto hay dos transacciones idénticas el mismo día,
+         * solo se ignoran las que ya existan en igual cantidad en la base de datos).
+         */
+        fun filterNewGastos(candidates: List<Gasto>, existing: List<Gasto>): Pair<List<Gasto>, List<Gasto>> {
+            val remainingExisting = existing.toMutableList()
+            val newItems = mutableListOf<Gasto>()
+            val duplicateItems = mutableListOf<Gasto>()
+
+            for (candidate in candidates) {
+                val matchIndex = remainingExisting.indexOfFirst { candidate.matches(it) }
+                if (matchIndex != -1) {
+                    remainingExisting.removeAt(matchIndex)
+                    duplicateItems.add(candidate)
+                } else {
+                    newItems.add(candidate)
+                }
+            }
+            return Pair(newItems, duplicateItems)
+        }
+    }
+}

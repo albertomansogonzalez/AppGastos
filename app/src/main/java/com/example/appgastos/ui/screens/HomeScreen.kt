@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -99,7 +98,6 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
-    var showResumenMesesDialog by remember { mutableStateOf(false) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
 
@@ -250,41 +248,16 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 ingresosNoNomina = ingresosNoNominaParaResumen
             )
 
-            // Selector interactivo por Mes y acceso al Desglose Mensual
+            // Selector interactivo por Mes
             if (gastos.isNotEmpty()) {
                 val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Filtrar por Mes:",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    TextButton(
-                        onClick = { showResumenMesesDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Assessment,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Ver meses (${resumenPorMeses.size})",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
+                Text(
+                    text = "Filtrar por Mes:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 // Tira horizontal de selección de meses con el gasto acumulado en cada mes
                 Row(
@@ -568,16 +541,6 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 viewModel.agregarGasto(concepto, monto, categoria, tipo)
                 showDialog = false
             }
-        )
-    }
-
-    // Diálogo de desglose de gastos por cada mes
-    if (showResumenMesesDialog) {
-        ResumenMesesDialog(
-            resumenes = resumenPorMeses,
-            mesSeleccionado = mesSeleccionado,
-            onSeleccionarMes = { mesKey -> mesSeleccionado = mesKey },
-            onDismiss = { showResumenMesesDialog = false }
         )
     }
 }
@@ -1571,162 +1534,6 @@ fun NuevoGastoDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
-            }
-        }
-    )
-}
-
-/**
- * Diálogo interactivo con desglose de gastos, ingresos y nóminas por cada mes
- */
-@Composable
-fun ResumenMesesDialog(
-    resumenes: List<ResumenMes>,
-    mesSeleccionado: String,
-    onSeleccionarMes: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Gastos por cada Mes",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-            }
-        },
-        text = {
-            if (resumenes.isEmpty()) {
-                Text("No hay movimientos registrados para agrupar por mes.")
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(resumenes, key = { it.mesKey }) { resumen ->
-                        val isSelected = mesSeleccionado == resumen.mesKey
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = resumen.mesDisplay,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "${resumen.cantidadMovimientos} mov.",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        Text("Gastos:", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                                        Text(
-                                            text = "-${currencyFormat.format(resumen.totalGastos)}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                    Column {
-                                        Text("Gasto Neto:", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                                        Text(
-                                            text = if (resumen.gastoNeto >= 0) "-${currencyFormat.format(resumen.gastoNeto)}" else "+${currencyFormat.format(kotlin.math.abs(resumen.gastoNeto))}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (resumen.gastoNeto >= 0) MaterialTheme.colorScheme.error else Color(0xFF047857)
-                                        )
-                                    }
-                                    Column {
-                                        Text("Ingresos:", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                                        Text(
-                                            text = "+${currencyFormat.format(resumen.totalIngresos)}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF047857)
-                                        )
-                                    }
-                                    if (resumen.totalNominas > 0) {
-                                        Column {
-                                            Text("Nóminas:", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                                            Text(
-                                                text = "+${currencyFormat.format(resumen.totalNominas)}",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF047857)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Button(
-                                    onClick = {
-                                        onSeleccionarMes(resumen.mesKey)
-                                        onDismiss()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                ) {
-                                    Text(if (isSelected) "Mes actualmente seleccionado" else "Ver movimientos de ${resumen.mesDisplay}")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cerrar")
             }
         }
     )

@@ -546,7 +546,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
 }
 
 /**
- * Tarjeta de Resumen Financiero con Ingresos, Gastos, Gasto Neto y Total Nóminas
+ * Tarjeta de Resumen Financiero con Ingresos, Ahorro, Total Nóminas y Gasto Neto
  */
 @Composable
 fun ResumenFinancieroCard(
@@ -598,7 +598,7 @@ fun ResumenFinancieroCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
 
-            // Fila 1: Total Ingresos y Total Gastos
+            // Fila 1: Total Ingresos y Total Ahorro
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -615,12 +615,12 @@ fun ResumenFinancieroCard(
                 )
 
                 MetricaResumenItem(
-                    label = "Gastos",
-                    valor = "-${currencyFormat.format(totalGastado)}",
-                    icono = Icons.AutoMirrored.Filled.TrendingDown,
-                    colorIcono = MaterialTheme.colorScheme.error,
-                    fondoIcono = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
-                    colorValor = MaterialTheme.colorScheme.error,
+                    label = "Ahorro",
+                    valor = "+${currencyFormat.format(totalAhorro)}",
+                    icono = Icons.Default.Savings,
+                    colorIcono = Color(0xFF0D9488),
+                    fondoIcono = Color(0xFF0D9488).copy(alpha = 0.18f),
+                    colorValor = Color(0xFF0D9488),
                     modifier = Modifier.weight(1f)
                 )
             }

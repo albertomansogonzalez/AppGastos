@@ -195,13 +195,10 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     ) {
                         BadgedBox(
                             badge = {
-                                if (enmascararActivado && factorEnmascaramiento != null) {
+                                if (enmascararActivado) {
                                     Badge(
-                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                        contentColor = MaterialTheme.colorScheme.onTertiary
-                                    ) {
-                                        Text("÷$factorEnmascaramiento")
-                                    }
+                                        containerColor = MaterialTheme.colorScheme.tertiary
+                                    )
                                 }
                             }
                         ) {
@@ -299,7 +296,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Modo enmascarado activo (÷$factorEnmascaramiento)",
+                                text = "Modo enmascarado activo",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer

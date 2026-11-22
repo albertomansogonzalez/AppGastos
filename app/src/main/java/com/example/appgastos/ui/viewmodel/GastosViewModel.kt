@@ -16,9 +16,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.random.Random
 
 class GastosViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -30,7 +34,47 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         val DEFAULT_CATEGORIAS_INGRESO = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
         private const val KEY_CATEGORIAS_GASTO = "pref_categorias_gasto"
         private const val KEY_CATEGORIAS_INGRESO = "pref_categorias_ingreso"
+        private const val KEY_ENMASCARAR_ACTIVO = "pref_enmascarar_activo"
+        private const val KEY_ENMASCARAR_FACTOR = "pref_enmascarar_factor"
         private const val DELIMITER = ";;"
+    }
+
+    private val _enmascarar = MutableStateFlow(prefs.getBoolean(KEY_ENMASCARAR_ACTIVO, false))
+    val enmascarar: StateFlow<Boolean> = _enmascarar.asStateFlow()
+
+    private val _factorEnmascaramiento = MutableStateFlow<Int?>(
+        if (prefs.getBoolean(KEY_ENMASCARAR_ACTIVO, false)) {
+            val f = prefs.getInt(KEY_ENMASCARAR_FACTOR, 0)
+            if (f in 3..12) f else Random.nextInt(3, 13)
+        } else null
+    )
+    val factorEnmascaramiento: StateFlow<Int?> = _factorEnmascaramiento.asStateFlow()
+
+    fun toggleEnmascarar(activar: Boolean) {
+        if (activar) {
+            val nuevoFactor = Random.nextInt(3, 13) // 3..12 inclusive
+            _factorEnmascaramiento.value = nuevoFactor
+            _enmascarar.value = true
+            prefs.edit()
+                .putBoolean(KEY_ENMASCARAR_ACTIVO, true)
+                .putInt(KEY_ENMASCARAR_FACTOR, nuevoFactor)
+                .apply()
+        } else {
+            _factorEnmascaramiento.value = null
+            _enmascarar.value = false
+            prefs.edit()
+                .putBoolean(KEY_ENMASCARAR_ACTIVO, false)
+                .remove(KEY_ENMASCARAR_FACTOR)
+                .apply()
+        }
+    }
+
+    fun regenerarFactorEnmascaramiento() {
+        if (_enmascarar.value) {
+            val nuevoFactor = Random.nextInt(3, 13)
+            _factorEnmascaramiento.value = nuevoFactor
+            prefs.edit().putInt(KEY_ENMASCARAR_FACTOR, nuevoFactor).apply()
+        }
     }
 
     private val _categoriasGasto = MutableStateFlow<List<String>>(cargarCategoriasGasto())
@@ -124,8 +168,19 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         guardarCategoriasIngreso(DEFAULT_CATEGORIAS_INGRESO)
     }
 
-    private val _gastos = MutableStateFlow<List<Gasto>>(emptyList())
-    val gastos: StateFlow<List<Gasto>> = _gastos.asStateFlow()
+    private val _gastosOriginales = MutableStateFlow<List<Gasto>>(emptyList())
+    val gastos: StateFlow<List<Gasto>> = combine(_gastosOriginales, _enmascarar, _factorEnmascaramiento) { list, activo, factor ->
+        if (!activo || factor == null || factor <= 1) {
+            list
+        } else {
+            list.map { gasto ->
+                val montoEnmascarado = BigDecimal.valueOf(gasto.monto / factor)
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .toDouble()
+                gasto.copy(monto = montoEnmascarado)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _validationResult = MutableStateFlow<CsvValidationResult?>(null)
     val validationResult: StateFlow<CsvValidationResult?> = _validationResult.asStateFlow()
@@ -136,37 +191,37 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private val _mensajeConfirmacion = MutableStateFlow<String?>(null)
     val mensajeConfirmacion: StateFlow<String?> = _mensajeConfirmacion.asStateFlow()
 
-    val totalGastado: StateFlow<Double> = _gastos.map { list ->
+    val totalGastado: StateFlow<Double> = gastos.map { list ->
         list.filter { !it.esIngreso }.sumOf { it.monto }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val totalIngresos: StateFlow<Double> = _gastos.map { list ->
+    val totalIngresos: StateFlow<Double> = gastos.map { list ->
         list.filter { it.esIngreso }.sumOf { it.monto }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val totalNominas: StateFlow<Double> = _gastos.map { list ->
+    val totalNominas: StateFlow<Double> = gastos.map { list ->
         list.filter { it.esNomina }.sumOf { it.monto }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val cantidadNominas: StateFlow<Int> = _gastos.map { list ->
+    val cantidadNominas: StateFlow<Int> = gastos.map { list ->
         list.count { it.esNomina }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val totalAhorro: StateFlow<Double> = _gastos.map { list ->
+    val totalAhorro: StateFlow<Double> = gastos.map { list ->
         list.filter { !it.esIngreso && it.esAhorro }.sumOf { it.monto }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val totalIngresosNoNomina: StateFlow<Double> = _gastos.map { list ->
+    val totalIngresosNoNomina: StateFlow<Double> = gastos.map { list ->
         list.filter { it.esIngreso && !it.esNomina }.sumOf { it.monto }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val totalGastoNeto: StateFlow<Double> = _gastos.map { list ->
+    val totalGastoNeto: StateFlow<Double> = gastos.map { list ->
         val gastosSinAhorro = list.filter { !it.esIngreso && !it.esAhorro }.sumOf { it.monto }
         val ingresosNoNomina = list.filter { it.esIngreso && !it.esNomina }.sumOf { it.monto }
         gastosSinAhorro - ingresosNoNomina
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    val resumenPorMeses: StateFlow<List<ResumenMes>> = _gastos.map { list ->
+    val resumenPorMeses: StateFlow<List<ResumenMes>> = gastos.map { list ->
         list.groupBy { it.mesKey }
             .map { (key, items) ->
                 val display = items.first().mesDisplay
@@ -214,9 +269,9 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
 
             _mensajeConfirmacion.value = when {
                 insertados > 0 && duplicados > 0 ->
-                    "Se han añadido $insertados movimientos nuevos (divididos entre 2) ($duplicados omitidos por estar ya registrados)."
+                    "Se han añadido $insertados movimientos nuevos ($duplicados omitidos por estar ya registrados)."
                 insertados > 0 ->
-                    "Se han guardado $insertados movimientos nuevos (divididos entre 2) en la base de datos."
+                    "Se han guardado $insertados movimientos nuevos en la base de datos."
                 else ->
                     "No se añadieron movimientos: los datos ya existían previamente en la base de datos."
             }
@@ -234,7 +289,7 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     fun cargarGastos() {
         viewModelScope.launch(Dispatchers.IO) {
             val list = dbHelper.getAllGastos()
-            _gastos.value = list
+            _gastosOriginales.value = list
         }
     }
 

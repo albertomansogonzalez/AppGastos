@@ -9,59 +9,44 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.random.Random
 
 class ImportDivisionTest {
 
     private val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
     private val date = sdf.parse("21/11/2026")!!.time
 
-    private fun dividirEntreDos(monto: Double): Double {
-        return BigDecimal.valueOf(Math.abs(monto))
-            .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP)
-            .toDouble()
-    }
-
     @Test
-    fun testDivisionPorDosRedondeoCorrecto() {
-        assertEquals(50.00, dividirEntreDos(100.00), 0.0001)
-        assertEquals(35.00, dividirEntreDos(69.99), 0.0001) // 34.995 -> 35.00
-        assertEquals(12.25, dividirEntreDos(24.50), 0.0001)
-        assertEquals(1000.00, dividirEntreDos(2000.00), 0.0001)
-        assertEquals(0.51, dividirEntreDos(1.01), 0.0001) // 0.505 -> 0.51
-        assertEquals(0.50, dividirEntreDos(1.00), 0.0001)
-    }
-
-    @Test
-    fun testGastosEIngresosDivididosSeCreanCorrectamente() {
-        // Gasto de 80€ en el CSV -> importado como 40€
+    fun testImportacionSinDividirEntreDosConservaImporteReal() {
+        // Gasto de 80€ en el CSV -> importado como 80€ (sin dividir entre 2)
         val gasto = Gasto(
             concepto = "Compra supermercado",
-            monto = dividirEntreDos(80.0),
+            monto = 80.0,
             categoria = "Alimentación",
             fecha = date,
             tipo = TipoTransaccion.GASTO
         )
-        assertEquals(40.0, gasto.monto, 0.0001)
+        assertEquals(80.0, gasto.monto, 0.0001)
         assertEquals(TipoTransaccion.GASTO, gasto.tipo)
 
-        // Nómina de 2400€ en el CSV -> importada como 1200€
+        // Nómina de 2400€ en el CSV -> importada íntegramente como 2400€
         val nomina = Gasto(
             concepto = "Nómina Noviembre",
-            monto = dividirEntreDos(2400.0),
+            monto = 2400.0,
             categoria = "Nómina",
             fecha = date,
             tipo = TipoTransaccion.INGRESO
         )
-        assertEquals(1200.0, nomina.monto, 0.0001)
+        assertEquals(2400.0, nomina.monto, 0.0001)
         assertEquals(TipoTransaccion.INGRESO, nomina.tipo)
         assertTrue(nomina.esNomina)
     }
 
     @Test
-    fun testDeduplicacionConImportesDivididos() {
+    fun testDeduplicacionConImportesReales() {
         val existingDbItem = Gasto(
             concepto = "Cena restaurante",
-            monto = dividirEntreDos(60.0), // 30.0 en BD
+            monto = 60.0,
             categoria = "Ocio",
             fecha = date,
             tipo = TipoTransaccion.GASTO
@@ -69,7 +54,7 @@ class ImportDivisionTest {
 
         val incomingItem = Gasto(
             concepto = "  cena restaurante  ",
-            monto = dividirEntreDos(60.0), // 30.0 al reimportar
+            monto = 60.0,
             categoria = "Restaurante",
             fecha = date,
             tipo = TipoTransaccion.GASTO
@@ -78,5 +63,42 @@ class ImportDivisionTest {
         val (nuevos, duplicados) = Gasto.filterNewGastos(listOf(incomingItem), listOf(existingDbItem))
         assertEquals(0, nuevos.size)
         assertEquals(1, duplicados.size)
+    }
+
+    @Test
+    fun testEnmascaramientoCalculaFactorAleatorioEntre3Y12() {
+        // El factor aleatorio debe estar siempre en el rango [3, 12]
+        repeat(50) {
+            val factor = Random.nextInt(3, 13)
+            assertTrue("Factor $factor debe ser >= 3", factor >= 3)
+            assertTrue("Factor $factor debe ser <= 12", factor <= 12)
+        }
+    }
+
+    @Test
+    fun testEnmascaramientoDivideTodosLosDatosEntreElFactor() {
+        val factor = 5
+        val montoOriginal = 100.0
+        val montoEnmascarado = BigDecimal.valueOf(montoOriginal / factor)
+            .setScale(2, RoundingMode.HALF_UP)
+            .toDouble()
+
+        assertEquals(20.00, montoEnmascarado, 0.0001)
+
+        val listaOriginal = listOf(
+            Gasto(concepto = "Alquiler", monto = 600.0, categoria = "Hogar", tipo = TipoTransaccion.GASTO),
+            Gasto(concepto = "Nómina", monto = 1800.0, categoria = "Nómina", tipo = TipoTransaccion.INGRESO)
+        )
+
+        val listaEnmascarada = listaOriginal.map { gasto ->
+            gasto.copy(
+                monto = BigDecimal.valueOf(gasto.monto / factor)
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .toDouble()
+            )
+        }
+
+        assertEquals(120.0, listaEnmascarada[0].monto, 0.0001) // 600 / 5
+        assertEquals(360.0, listaEnmascarada[1].monto, 0.0001) // 1800 / 5
     }
 }

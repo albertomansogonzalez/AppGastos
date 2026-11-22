@@ -42,11 +42,14 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,6 +98,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val resumenPorMeses by viewModel.resumenPorMeses.collectAsState()
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    val enmascararActivado by viewModel.enmascarar.collectAsState()
+    val factorEnmascaramiento by viewModel.factorEnmascaramiento.collectAsState()
 
     val validationResult by viewModel.validationResult.collectAsState()
     val isValidating by viewModel.isValidating.collectAsState()
@@ -184,15 +189,28 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     )
                 },
                 actions = {
-                    // Botón de configuración de categorías
+                    // Botón de configuración
                     IconButton(
                         onClick = { showConfigCategoriasDialog = true }
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Configurar categorías",
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
+                        BadgedBox(
+                            badge = {
+                                if (enmascararActivado && factorEnmascaramiento != null) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.tertiary,
+                                        contentColor = MaterialTheme.colorScheme.onTertiary
+                                    ) {
+                                        Text("÷$factorEnmascaramiento")
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (enmascararActivado) Icons.Default.VisibilityOff else Icons.Default.Settings,
+                                contentDescription = "Configuración",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
 
                     // Botón para vaciar / reiniciar base de datos si hay datos antiguos
@@ -254,6 +272,49 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Banner informativo cuando el modo enmascarar está activo
+            if (enmascararActivado && factorEnmascaramiento != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Modo enmascarado activo (÷$factorEnmascaramiento)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.toggleEnmascarar(false) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text("Desactivar", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             // Tarjeta de Resumen Financiero con Ingresos, Gastos y Nóminas del periodo seleccionado
             ResumenFinancieroCard(
                 titulo = tituloPeriodo,
@@ -1614,6 +1675,8 @@ fun ConfiguracionCategoriasDialog(
 ) {
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    val enmascararActivado by viewModel.enmascarar.collectAsState()
+    val factorEnmascaramiento by viewModel.factorEnmascaramiento.collectAsState()
     var pestanaSeleccionada by remember { mutableStateOf(0) } // 0 = Gastos, 1 = Ingresos
     var nuevoNombre by remember { mutableStateOf("") }
     var categoriaEnEdicion by remember { mutableStateOf<String?>(null) }
@@ -1637,7 +1700,7 @@ fun ConfiguracionCategoriasDialog(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Configuración de Categorías",
+                    text = "Configuración",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -1650,6 +1713,96 @@ fun ConfiguracionCategoriasDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Opción para enmascarar datos dividiéndolos entre un valor aleatorio (3-12)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (enmascararActivado) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        0.5.dp,
+                        if (enmascararActivado) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (enmascararActivado) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    tint = if (enmascararActivado) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Enmascarar",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = if (enmascararActivado) "Dividiendo todos los datos entre $factorEnmascaramiento"
+                                               else "Divide todos los datos mostrados entre un valor aleatorio (3-12)",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = enmascararActivado,
+                                onCheckedChange = { viewModel.toggleEnmascarar(it) }
+                            )
+                        }
+
+                        if (enmascararActivado && factorEnmascaramiento != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Factor activo: ÷$factorEnmascaramiento",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                                TextButton(
+                                    onClick = { viewModel.regenerarFactorEnmascaramiento() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Recalcular", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Text(
+                    text = "Gestión de Categorías",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 // Selector de pestañas: Gastos vs Ingresos
                 TabRow(selectedTabIndex = pestanaSeleccionada) {
                     Tab(

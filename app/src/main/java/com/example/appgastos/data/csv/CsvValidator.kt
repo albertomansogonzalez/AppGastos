@@ -212,9 +212,8 @@ object CsvValidator {
             val esIngreso = parsedImporte > 0
             val tipo = if (esIngreso) TipoTransaccion.INGRESO else TipoTransaccion.GASTO
             val montoPositivo = Math.abs(parsedImporte)
-            // Al importar datos, se dividen TODOS entre 2 (50%)
-            val montoDividido = BigDecimal.valueOf(montoPositivo)
-                .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP)
+            val montoFinal = BigDecimal.valueOf(montoPositivo)
+                .setScale(2, RoundingMode.HALF_UP)
                 .toDouble()
             val categoriaFinal = if (esIngreso) {
                 inferirCategoriaIngreso(concepto)
@@ -224,7 +223,7 @@ object CsvValidator {
 
             val nuevoGasto = Gasto(
                 concepto = concepto,
-                monto = montoDividido,
+                monto = montoFinal,
                 categoria = categoriaFinal,
                 fecha = fechaMillis,
                 iban = detectedIban,
@@ -241,13 +240,13 @@ object CsvValidator {
             // Guardar para previsualización (hasta 12)
             if (preview.size < 12) {
                 val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
-                val importeDivididoStr = (if (esIngreso) "+" else "-") + currencyFormat.format(montoDividido)
+                val importeStrPreview = (if (esIngreso) "+" else "-") + currencyFormat.format(montoFinal)
                 preview.add(
                     TransactionPreview(
                         lineNumber = lineNumber,
                         concepto = concepto,
                         fecha = fecha,
-                        importe = importeDivididoStr,
+                        importe = importeStrPreview,
                         importeOriginal = importeStr,
                         saldo = saldoStr,
                         esIngreso = esIngreso,

@@ -193,21 +193,11 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     IconButton(
                         onClick = { showConfigCategoriasDialog = true }
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (enmascararActivado) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.tertiary
-                                    )
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (enmascararActivado) Icons.Default.VisibilityOff else Icons.Default.Settings,
-                                contentDescription = "Configuración",
-                                tint = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Configuración",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
                     }
 
                     // Botón para vaciar / reiniciar base de datos si hay datos antiguos

@@ -293,15 +293,30 @@ object CsvValidator {
         return when {
             lower.contains("ahorro") || lower.contains("hucha") -> "Ahorro"
 
+            lower.contains("repsol") || lower.contains("cepsa") || lower.contains("bp") ||
+            lower.contains("gasolin") || lower.contains("combustible") -> "Gasolina"
+
+            lower.contains("restaurante") || lower.contains("bar") || lower.contains("cafe") ||
+            lower.contains("cafeteria") || lower.contains("burger") || lower.contains("mcdonald") ||
+            lower.contains("telepizza") || lower.contains("pizz") || lower.contains("dominos") ||
+            lower.contains("starbucks") -> "Restaurante"
+
+            lower.contains("internet") || lower.contains("fibra") || lower.contains("vodafone") ||
+            lower.contains("orange") || lower.contains("movistar") || lower.contains("digi") ||
+            lower.contains("yoigo") || lower.contains("o2") || lower.contains("masmovil") -> "Internet"
+
+            lower.contains("regalo") -> "Regalo"
+
+            lower.contains("donacion") || lower.contains("donación") || lower.contains("donativo") ||
+            lower.contains("cruz roja") || lower.contains("unicef") || lower.contains("acnur") ||
+            lower.contains("ong") -> "Donaciones"
+
             lower.contains("mercadona") || lower.contains("carrefour") || lower.contains("lidl") ||
             lower.contains("dia") || lower.contains("alcampo") || lower.contains("supermercado") ||
-            lower.contains("aliment") || lower.contains("comida") || lower.contains("restaurante") ||
-            lower.contains("bar") || lower.contains("cafe") || lower.contains("panaderia") ||
-            lower.contains("santa teresa") -> "Alimentación"
+            lower.contains("aliment") || lower.contains("comida") ||
+            lower.contains("panaderia") || lower.contains("santa teresa") -> "Alimentación"
 
-            lower.contains("repsol") || lower.contains("cepsa") || lower.contains("bp") ||
-            lower.contains("gasolin") || lower.contains("combustible") || lower.contains("metro") ||
-            lower.contains("renfe") || lower.contains("uber") || lower.contains("cabify") ||
+            lower.contains("metro") || lower.contains("renfe") || lower.contains("uber") || lower.contains("cabify") ||
             lower.contains("taxi") || lower.contains("peaje") || lower.contains("transporte") -> "Transporte"
 
             lower.contains("bershka") || lower.contains("zara") || lower.contains("pull") ||
@@ -327,6 +342,7 @@ object CsvValidator {
             lower.contains("bizum") -> "Bizum"
             lower.contains("transferencia") || lower.contains("traspaso") || lower.contains("abono") -> "Transferencia"
             lower.contains("devolucion") || lower.contains("reembolso") -> "Devolución"
+            lower.contains("regalo") -> "Regalo"
             lower.contains("interes") || lower.contains("dividendo") -> "Inversión"
             else -> "Ingresos"
         }

@@ -30,8 +30,28 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("app_gastos_prefs", Context.MODE_PRIVATE)
 
     companion object {
-        val DEFAULT_CATEGORIAS_GASTO = listOf("Alimentación", "Transporte", "Ocio", "Hogar", "Ahorro", "Otros")
-        val DEFAULT_CATEGORIAS_INGRESO = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
+        val DEFAULT_CATEGORIAS_GASTO = listOf(
+            "Alimentación",
+            "Transporte",
+            "Gasolina",
+            "Restaurante",
+            "Hogar",
+            "Internet",
+            "Ocio",
+            "Regalo",
+            "Donaciones",
+            "Ahorro",
+            "Otros"
+        )
+        val DEFAULT_CATEGORIAS_INGRESO = listOf(
+            "Nómina",
+            "Bizum",
+            "Transferencia",
+            "Devolución",
+            "Regalo",
+            "Ahorro",
+            "Otros"
+        )
         private const val KEY_CATEGORIAS_GASTO = "pref_categorias_gasto"
         private const val KEY_CATEGORIAS_INGRESO = "pref_categorias_ingreso"
         private const val KEY_ENMASCARAR_ACTIVO = "pref_enmascarar_activo"
@@ -86,13 +106,29 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private fun cargarCategoriasGasto(): List<String> {
         val raw = prefs.getString(KEY_CATEGORIAS_GASTO, null) ?: return DEFAULT_CATEGORIAS_GASTO
         val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
-        return if (list.isNotEmpty()) list else DEFAULT_CATEGORIAS_GASTO
+        if (list.isEmpty()) return DEFAULT_CATEGORIAS_GASTO
+        val faltantes = DEFAULT_CATEGORIAS_GASTO.filter { def -> list.none { it.equals(def, ignoreCase = true) } }
+        return if (faltantes.isNotEmpty()) {
+            val unidas = (list.filterNot { it.equals("Otros", ignoreCase = true) } + faltantes.filterNot { it.equals("Otros", ignoreCase = true) } + listOf("Otros")).distinct()
+            prefs.edit().putString(KEY_CATEGORIAS_GASTO, unidas.joinToString(DELIMITER)).apply()
+            unidas
+        } else {
+            list
+        }
     }
 
     private fun cargarCategoriasIngreso(): List<String> {
         val raw = prefs.getString(KEY_CATEGORIAS_INGRESO, null) ?: return DEFAULT_CATEGORIAS_INGRESO
         val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
-        return if (list.isNotEmpty()) list else DEFAULT_CATEGORIAS_INGRESO
+        if (list.isEmpty()) return DEFAULT_CATEGORIAS_INGRESO
+        val faltantes = DEFAULT_CATEGORIAS_INGRESO.filter { def -> list.none { it.equals(def, ignoreCase = true) } }
+        return if (faltantes.isNotEmpty()) {
+            val unidas = (list.filterNot { it.equals("Otros", ignoreCase = true) } + faltantes.filterNot { it.equals("Otros", ignoreCase = true) } + listOf("Otros")).distinct()
+            prefs.edit().putString(KEY_CATEGORIAS_INGRESO, unidas.joinToString(DELIMITER)).apply()
+            unidas
+        } else {
+            list
+        }
     }
 
     private fun guardarCategoriasGasto(list: List<String>) {

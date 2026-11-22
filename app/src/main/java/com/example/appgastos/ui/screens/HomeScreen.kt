@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -39,10 +40,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
@@ -50,7 +53,9 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,8 +81,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val categoriasDisponibles = listOf("Alimentación", "Transporte", "Ocio", "Hogar", "Ahorro", "Otros")
-val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
+val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Regalo", "Donaciones", "Ahorro", "Otros")
+val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Regalo", "Ahorro", "Otros")
 
 // Tipos MIME exclusivos para ficheros CSV
 val csvMimeTypes = arrayOf(
@@ -942,8 +947,13 @@ fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {
         "ahorro" -> Color(0xFF0D9488) // Teal / Verde azulado característico de Ahorro
         "alimentación", "comida" -> Color(0xFF10B981)
         "transporte" -> Color(0xFF0284C7)
+        "gasolina", "combustible" -> Color(0xFFEA580C)
+        "restaurante", "bar" -> Color(0xFFE11D48)
         "ocio" -> Color(0xFF8B5CF6)
         "hogar" -> Color(0xFFF59E0B)
+        "internet", "fibra", "wifi" -> Color(0xFF2563EB)
+        "regalo" -> Color(0xFFEC4899)
+        "donaciones", "donación" -> Color(0xFF14B8A6)
         else -> Color(0xFF6B7280)
     }
 }
@@ -1490,6 +1500,21 @@ fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
     }
     if (cat.contains("nomina") || cat.contains("nómina") || cat.contains("salario") || cat.contains("sueldo")) {
         return Icons.Default.Payments
+    }
+    if (cat.contains("gasolin") || cat.contains("combustible") || cat.contains("diesel") || cat.contains("gasoil")) {
+        return Icons.Default.LocalGasStation
+    }
+    if (cat.contains("regalo")) {
+        return Icons.Default.CardGiftcard
+    }
+    if (cat.contains("internet") || cat.contains("fibra") || cat.contains("wifi")) {
+        return Icons.Default.Wifi
+    }
+    if (cat.contains("donacion") || cat.contains("donación") || cat.contains("donativo") || cat.contains("ong")) {
+        return Icons.Default.VolunteerActivism
+    }
+    if (cat.contains("restauran") || cat.contains("bar") || cat.contains("cafeter") || cat.contains("cenas") || cat.contains("comidas fuera")) {
+        return Icons.Default.Restaurant
     }
     if (esIngreso) return Icons.AutoMirrored.Filled.TrendingUp
     return when {

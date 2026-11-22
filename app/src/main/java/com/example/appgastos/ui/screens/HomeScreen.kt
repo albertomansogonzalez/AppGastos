@@ -297,389 +297,398 @@ fun HomeScreen(viewModel: GastosViewModel) {
             }
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Banner informativo cuando el modo enmascarar está activo
             if (enmascararActivado && factorEnmascaramiento != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.VisibilityOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Modo enmascarado activo",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
-                        TextButton(
-                            onClick = { viewModel.toggleEnmascarar(false) },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Text("Desactivar", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Modo enmascarado activo",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            TextButton(
+                                onClick = { viewModel.toggleEnmascarar(false) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("Desactivar", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
 
             // Tarjeta de Resumen Financiero con Ingresos, Gastos y Nóminas del periodo seleccionado
-            ResumenFinancieroCard(
-                titulo = tituloPeriodo,
-                totalIngresos = ingresosParaResumen,
-                totalGastado = gastosParaResumen,
-                totalNominas = nominasParaResumen,
-                cantidadNominas = cantidadNominasParaResumen,
-                totalAhorro = ahorroParaResumen,
-                gastoNeto = gastoNetoParaResumen,
-                ingresosNoNomina = ingresosNoNominaParaResumen
-            )
+            item {
+                ResumenFinancieroCard(
+                    titulo = tituloPeriodo,
+                    totalIngresos = ingresosParaResumen,
+                    totalGastado = gastosParaResumen,
+                    totalNominas = nominasParaResumen,
+                    cantidadNominas = cantidadNominasParaResumen,
+                    totalAhorro = ahorroParaResumen,
+                    gastoNeto = gastoNetoParaResumen,
+                    ingresosNoNomina = ingresosNoNominaParaResumen
+                )
+            }
 
             // Selector interactivo por Mes
             if (gastos.isNotEmpty()) {
-                val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+                item {
+                    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
 
-                // Tira horizontal de selección de meses con el gasto acumulado en cada mes
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = mesSeleccionado == "TODOS",
-                        onClick = { mesSeleccionado = "TODOS" },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Todos los meses", fontSize = 12.sp) }
-                    )
-
-                    resumenPorMeses.forEach { resumen ->
+                    // Tira horizontal de selección de meses con el gasto acumulado en cada mes
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilterChip(
-                            selected = mesSeleccionado == resumen.mesKey,
-                            onClick = { mesSeleccionado = resumen.mesKey },
+                            selected = mesSeleccionado == "TODOS",
+                            onClick = { mesSeleccionado = "TODOS" },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.CalendarMonth,
                                     contentDescription = null,
-                                    tint = if (mesSeleccionado == resumen.mesKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            label = {
-                                Text(
-                                    text = "${resumen.mesDisplay}: -${currencyFormat.format(resumen.totalGastos)}",
-                                    fontSize = 12.sp,
-                                    fontWeight = if (mesSeleccionado == resumen.mesKey) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+                            label = { Text("Todos los meses", fontSize = 12.sp) }
                         )
+
+                        resumenPorMeses.forEach { resumen ->
+                            FilterChip(
+                                selected = mesSeleccionado == resumen.mesKey,
+                                onClick = { mesSeleccionado = resumen.mesKey },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = if (mesSeleccionado == resumen.mesKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "${resumen.mesDisplay}: -${currencyFormat.format(resumen.totalGastos)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (mesSeleccionado == resumen.mesKey) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             // Cabecera de la sección de movimientos
-            Text(
-                text = "Historial de Movimientos",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Historial de Movimientos",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
             // Filtros rápidos por Tipo (Todos / Ingresos / Gastos / Nóminas / Ahorro)
             if (gastosDelMes.isNotEmpty()) {
-                val numIngresos = remember(gastosDelMes) { gastosDelMes.count { it.esIngreso } }
-                val numGastos = remember(gastosDelMes) { Gasto.filtrarGastosSinIngresoAContinuacion(gastosDelMes).size }
-                val numNominas = remember(gastosDelMes) { gastosDelMes.count { it.esNomina } }
-                val numAhorro = remember(gastosDelMes) { gastosDelMes.count { it.esAhorro } }
+                item {
+                    val numIngresos = remember(gastosDelMes) { gastosDelMes.count { it.esIngreso } }
+                    val numGastos = remember(gastosDelMes) { Gasto.filtrarGastosSinIngresoAContinuacion(gastosDelMes).size }
+                    val numNominas = remember(gastosDelMes) { gastosDelMes.count { it.esNomina } }
+                    val numAhorro = remember(gastosDelMes) { gastosDelMes.count { it.esAhorro } }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = filtroTipo == "TODOS",
-                        onClick = { filtroTipo = "TODOS" },
-                        label = { Text("Todos (${gastosDelMes.size})", fontSize = 12.sp) }
-                    )
-                    FilterChip(
-                        selected = filtroTipo == "INGRESOS",
-                        onClick = { filtroTipo = "INGRESOS" },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Ingresos ($numIngresos)", fontSize = 12.sp) }
-                    )
-                    FilterChip(
-                        selected = filtroTipo == "GASTOS",
-                        onClick = { filtroTipo = "GASTOS" },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("Gastos ($numGastos)", fontSize = 12.sp) }
-                    )
-                    FilterChip(
-                        selected = filtroTipo == "NOMINAS",
-                        onClick = { filtroTipo = "NOMINAS" },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Payments,
-                                contentDescription = null,
-                                tint = Color(0xFF047857),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF10B981).copy(alpha = 0.2f),
-                            selectedLabelColor = Color(0xFF047857)
-                        ),
-                        label = { Text("Nóminas ($numNominas)", fontSize = 12.sp) }
-                    )
-                    FilterChip(
-                        selected = filtroTipo == "AHORRO",
-                        onClick = { filtroTipo = "AHORRO" },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Savings,
-                                contentDescription = null,
-                                tint = Color(0xFF0D9488),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF0D9488).copy(alpha = 0.2f),
-                            selectedLabelColor = Color(0xFF0F766E)
-                        ),
-                        label = { Text("Ahorro ($numAhorro)", fontSize = 12.sp) }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = filtroTipo == "TODOS",
+                            onClick = { filtroTipo = "TODOS" },
+                            label = { Text("Todos (${gastosDelMes.size})", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "INGRESOS",
+                            onClick = { filtroTipo = "INGRESOS" },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                                    contentDescription = null,
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Ingresos ($numIngresos)", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "GASTOS",
+                            onClick = { filtroTipo = "GASTOS" },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Gastos ($numGastos)", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "NOMINAS",
+                            onClick = { filtroTipo = "NOMINAS" },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Payments,
+                                    contentDescription = null,
+                                    tint = Color(0xFF047857),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF10B981).copy(alpha = 0.2f),
+                                selectedLabelColor = Color(0xFF047857)
+                            ),
+                            label = { Text("Nóminas ($numNominas)", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "AHORRO",
+                            onClick = { filtroTipo = "AHORRO" },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Savings,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0D9488),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF0D9488).copy(alpha = 0.2f),
+                                selectedLabelColor = Color(0xFF0F766E)
+                            ),
+                            label = { Text("Ahorro ($numAhorro)", fontSize = 12.sp) }
+                        )
+                    }
                 }
 
                 // Opciones de ordenación (Fecha [por defecto], Cantidad, Categoría)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Ordenar por:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Ordenar por:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                    FilterChip(
-                        selected = criterioOrden == CriterioOrden.FECHA,
-                        onClick = {
-                            if (criterioOrden == CriterioOrden.FECHA) {
-                                ordenDescendente = !ordenDescendente
-                            } else {
-                                criterioOrden = CriterioOrden.FECHA
-                                ordenDescendente = true
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        trailingIcon = if (criterioOrden == CriterioOrden.FECHA) {
-                            {
+                        FilterChip(
+                            selected = criterioOrden == CriterioOrden.FECHA,
+                            onClick = {
+                                if (criterioOrden == CriterioOrden.FECHA) {
+                                    ordenDescendente = !ordenDescendente
+                                } else {
+                                    criterioOrden = CriterioOrden.FECHA
+                                    ordenDescendente = true
+                                }
+                            },
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    imageVector = Icons.Default.CalendarMonth,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                            }
-                        } else null,
-                        label = { Text("Fecha", fontSize = 12.sp) }
-                    )
+                            },
+                            trailingIcon = if (criterioOrden == CriterioOrden.FECHA) {
+                                {
+                                    Icon(
+                                        imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else null,
+                            label = { Text("Fecha", fontSize = 12.sp) }
+                        )
 
-                    FilterChip(
-                        selected = criterioOrden == CriterioOrden.CANTIDAD,
-                        onClick = {
-                            if (criterioOrden == CriterioOrden.CANTIDAD) {
-                                ordenDescendente = !ordenDescendente
-                            } else {
-                                criterioOrden = CriterioOrden.CANTIDAD
-                                ordenDescendente = true
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingDown,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        trailingIcon = if (criterioOrden == CriterioOrden.CANTIDAD) {
-                            {
+                        FilterChip(
+                            selected = criterioOrden == CriterioOrden.CANTIDAD,
+                            onClick = {
+                                if (criterioOrden == CriterioOrden.CANTIDAD) {
+                                    ordenDescendente = !ordenDescendente
+                                } else {
+                                    criterioOrden = CriterioOrden.CANTIDAD
+                                    ordenDescendente = true
+                                }
+                            },
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingDown,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                            }
-                        } else null,
-                        label = { Text("Cantidad", fontSize = 12.sp) }
-                    )
+                            },
+                            trailingIcon = if (criterioOrden == CriterioOrden.CANTIDAD) {
+                                {
+                                    Icon(
+                                        imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else null,
+                            label = { Text("Cantidad", fontSize = 12.sp) }
+                        )
 
-                    FilterChip(
-                        selected = criterioOrden == CriterioOrden.CATEGORIA,
-                        onClick = {
-                            if (criterioOrden == CriterioOrden.CATEGORIA) {
-                                ordenDescendente = !ordenDescendente
-                            } else {
-                                criterioOrden = CriterioOrden.CATEGORIA
-                                ordenDescendente = false
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Category,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        trailingIcon = if (criterioOrden == CriterioOrden.CATEGORIA) {
-                            {
+                        FilterChip(
+                            selected = criterioOrden == CriterioOrden.CATEGORIA,
+                            onClick = {
+                                if (criterioOrden == CriterioOrden.CATEGORIA) {
+                                    ordenDescendente = !ordenDescendente
+                                } else {
+                                    criterioOrden = CriterioOrden.CATEGORIA
+                                    ordenDescendente = false
+                                }
+                            },
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    imageVector = Icons.Default.Category,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                            }
-                        } else null,
-                        label = { Text("Categoría", fontSize = 12.sp) }
-                    )
+                            },
+                            trailingIcon = if (criterioOrden == CriterioOrden.CATEGORIA) {
+                                {
+                                    Icon(
+                                        imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else null,
+                            label = { Text("Categoría", fontSize = 12.sp) }
+                        )
+                    }
                 }
             }
 
             // Vista vacía o Contenido
             if (gastos.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = "No hay movimientos registrados",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = "Pulsa 'Importar CSV' para cargar tu extracto bancario",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = "No hay movimientos registrados",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = "Pulsa 'Importar CSV' para cargar tu extracto bancario",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
                     }
                 }
             } else if (gastosFiltrados.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (filtroTipo == "NOMINAS") Icons.Default.Payments else Icons.AutoMirrored.Filled.ReceiptLong,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = if (filtroTipo == "NOMINAS") "No hay ninguna nómina para este periodo" else "No hay movimientos para este filtro",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (filtroTipo != "TODOS") {
-                                TextButton(onClick = { filtroTipo = "TODOS" }) {
-                                    Text("Ver todos los tipos")
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (filtroTipo == "NOMINAS") Icons.Default.Payments else Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = if (filtroTipo == "NOMINAS") "No hay ninguna nómina para este periodo" else "No hay movimientos para este filtro",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (filtroTipo != "TODOS") {
+                                    TextButton(onClick = { filtroTipo = "TODOS" }) {
+                                        Text("Ver todos los tipos")
+                                    }
                                 }
-                            }
-                            if (mesSeleccionado != "TODOS") {
-                                TextButton(onClick = { mesSeleccionado = "TODOS" }) {
-                                    Text("Ver todos los meses")
+                                if (mesSeleccionado != "TODOS") {
+                                    TextButton(onClick = { mesSeleccionado = "TODOS" }) {
+                                        Text("Ver todos los meses")
+                                    }
                                 }
                             }
                         }
                     }
                 }
             } else {
-                // VISUALIZACIÓN EN TARJETAS (formato único compacto)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    items(gastosFiltrados, key = { it.id }) { gasto ->
-                        GastoItemCard(
-                            gasto = gasto,
-                            onClick = { gastoParaModificarCategoria = gasto }
-                        )
-                    }
+                items(gastosFiltrados, key = { it.id }) { gasto ->
+                    GastoItemCard(
+                        gasto = gasto,
+                        onClick = { gastoParaModificarCategoria = gasto }
+                    )
                 }
             }
         }

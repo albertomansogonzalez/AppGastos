@@ -265,7 +265,7 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun recalcularCategoria(categoria: String, esGasto: Boolean) {
+    fun aplicarCategoriaAExistentes(categoria: String, esGasto: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             val todos = dbHelper.getAllGastos()
             val updates = mutableListOf<Pair<Long, String>>()
@@ -287,19 +287,10 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
                     palabra.isNotBlank() && lower.contains(palabra.trim().lowercase())
                 }
 
-                if (coincideConEstaCategoria) {
-                    if (gasto.categoria != categoria) {
-                        updates.add(Pair(gasto.id, categoria))
-                    }
-                } else if (gasto.categoria.equals(categoria, ignoreCase = true)) {
-                    val nuevaCat = if (esGasto) {
-                        CsvValidator.inferirCategoria(gasto.concepto, palabrasGasto)
-                    } else {
-                        CsvValidator.inferirCategoriaIngreso(gasto.concepto, palabrasIngreso)
-                    }
-                    if (nuevaCat != gasto.categoria) {
-                        updates.add(Pair(gasto.id, nuevaCat))
-                    }
+                // Solamente se añade la categoría a los elementos que tengan la palabra clave.
+                // A los que ya la tenían no se les quita la categoría aunque no coincidan.
+                if (coincideConEstaCategoria && !gasto.categoria.equals(categoria, ignoreCase = true)) {
+                    updates.add(Pair(gasto.id, categoria))
                 }
             }
 
@@ -307,13 +298,17 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
                 dbHelper.updateCategoriasBatch(updates)
                 cargarGastos()
                 _mensajeConfirmacion.value = when (updates.size) {
-                    1 -> "Se ha actualizado 1 movimiento para la categoría \"$categoria\"."
-                    else -> "Se han actualizado ${updates.size} movimientos para la categoría \"$categoria\"."
+                    1 -> "Se ha asignado la categoría \"$categoria\" a 1 movimiento."
+                    else -> "Se ha asignado la categoría \"$categoria\" a ${updates.size} movimientos."
                 }
             } else {
-                _mensajeConfirmacion.value = "Ningún movimiento requirió cambio para la categoría \"$categoria\"."
+                _mensajeConfirmacion.value = "Ningún movimiento nuevo coincidió con las palabras clave de \"$categoria\"."
             }
         }
+    }
+
+    fun recalcularCategoria(categoria: String, esGasto: Boolean) {
+        aplicarCategoriaAExistentes(categoria, esGasto)
     }
 
     fun agregarCategoriaGasto(nombre: String): Boolean {

@@ -2337,21 +2337,21 @@ fun ConfiguracionCategoriasDialog(
             },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Refresh,
+                    imageVector = Icons.Default.Category,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
             },
             title = {
                 Text(
-                    text = "Recalcular categoría",
+                    text = "Aplicar a movimientos existentes",
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
             },
             text = {
                 Text(
-                    text = "¿Deseas recalcular la categoría \"$catGuardar\" para los elementos ya guardados en la base de datos?",
+                    text = "¿Deseas asignar la categoría \"$catGuardar\" a los movimientos ya guardados que contengan estas palabras clave?\n\n(A los movimientos que ya tengan esta categoría no se les quitará aunque no coincidan).",
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -2360,14 +2360,14 @@ fun ConfiguracionCategoriasDialog(
                 Button(
                     onClick = {
                         viewModel.guardarPalabrasClave(catGuardar, esGastoGuardar, textoGuardar)
-                        viewModel.recalcularCategoria(catGuardar, esGastoGuardar)
+                        viewModel.aplicarCategoriaAExistentes(catGuardar, esGastoGuardar)
                         showDialogRecalcular = false
                         categoriaParaGuardar = null
                         categoriaEditandoPalabras = null
                         textoPalabrasEdicion = ""
                     }
                 ) {
-                    Text("Sí, recalcular")
+                    Text("Sí, aplicar")
                 }
             },
             dismissButton = {

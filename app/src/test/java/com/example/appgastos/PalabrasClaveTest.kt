@@ -137,16 +137,17 @@ class PalabrasClaveTest {
     }
 
     @Test
-    fun testRecalcularSoloCategoriaEditada() {
+    fun testAplicarCategoriaAExistentesSoloAnade() {
         val categoriaEditada = "Gasolina"
         val palabrasGasolina = listOf("repsol", "cepsa", "shell")
-        val todasPalabrasGasto = mapOf("Gasolina" to palabrasGasolina, "Alimentación" to listOf("mercadona"))
 
         val movimientos = listOf(
             Gasto(id = 1, concepto = "Pago en Shell estacion", monto = 50.0, categoria = "Otros", tipo = TipoTransaccion.GASTO),
             Gasto(id = 2, concepto = "Compra Mercadona", monto = 30.0, categoria = "Alimentación", tipo = TipoTransaccion.GASTO),
             Gasto(id = 3, concepto = "Antiguo Repsol", monto = 40.0, categoria = "Gasolina", tipo = TipoTransaccion.GASTO),
             Gasto(id = 4, concepto = "Recibo Digi Fibra", monto = 25.0, categoria = "Otros", tipo = TipoTransaccion.GASTO),
+            // Gasto 5 ya tenía "Gasolina", pero su concepto no coincide con las palabras clave.
+            // Con la nueva regla, ¡NO se le quita la categoría!
             Gasto(id = 5, concepto = "Lavado de coche hidro", monto = 30.0, categoria = "Gasolina", tipo = TipoTransaccion.GASTO)
         )
 
@@ -155,20 +156,14 @@ class PalabrasClaveTest {
             if (gasto.esIngreso) continue
             val lower = gasto.concepto.lowercase()
             val coincide = palabrasGasolina.any { lower.contains(it) }
-            if (coincide) {
-                if (gasto.categoria != categoriaEditada) {
-                    updates.add(Pair(gasto.id, categoriaEditada))
-                }
-            } else if (gasto.categoria.equals(categoriaEditada, ignoreCase = true)) {
-                val nuevaCat = CsvValidator.inferirCategoria(gasto.concepto, todasPalabrasGasto)
-                if (nuevaCat != gasto.categoria) {
-                    updates.add(Pair(gasto.id, nuevaCat))
-                }
+            if (coincide && !gasto.categoria.equals(categoriaEditada, ignoreCase = true)) {
+                updates.add(Pair(gasto.id, categoriaEditada))
             }
         }
 
-        assertEquals(2, updates.size)
+        // Solo se actualiza el movimiento 1 (Shell) para asignarlo a Gasolina.
+        // El movimiento 5 mantiene su categoría Gasolina sin tocarse.
+        assertEquals(1, updates.size)
         assertEquals(1L to "Gasolina", updates[0])
-        assertEquals(5L to "Otros", updates[1])
     }
 }

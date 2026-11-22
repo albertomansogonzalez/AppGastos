@@ -235,4 +235,51 @@ class EnlazarBizumsTest {
         )
         assertEquals(0.0, Gasto.calcularGastoNetoConBizums(gastoCubierto, todos), 0.001)
     }
+
+    @Test
+    fun testBuscarGastosEnlazadosDesdeIngreso() {
+        val bizum1 = Gasto(id = 10, concepto = "Bizum de Pedro", monto = 20.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizum2 = Gasto(id = 11, concepto = "Bizum de Ana", monto = 15.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizumSinEnlazar = Gasto(id = 12, concepto = "Bizum suelto", monto = 10.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+
+        val gasto1 = Gasto(
+            id = 1,
+            concepto = "Cena fin de semana",
+            monto = 50.0,
+            categoria = "Restaurante",
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(10L, 11L)
+        )
+
+        val gasto2 = Gasto(
+            id = 2,
+            concepto = "Taxi compartido",
+            monto = 30.0,
+            categoria = "Transporte",
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(10L)
+        )
+
+        val todos = listOf(gasto1, gasto2, bizum1, bizum2, bizumSinEnlazar)
+
+        // bizum1 está enlazado tanto a gasto1 como a gasto2
+        val gastosDeBizum1 = Gasto.buscarGastosEnlazados(bizum1, todos)
+        assertEquals(2, gastosDeBizum1.size)
+        assertTrue(gastosDeBizum1.any { it.id == 1L })
+        assertTrue(gastosDeBizum1.any { it.id == 2L })
+
+        // bizum2 está enlazado solo a gasto1
+        val gastosDeBizum2 = Gasto.buscarGastosEnlazados(bizum2, todos)
+        assertEquals(1, gastosDeBizum2.size)
+        assertEquals(1L, gastosDeBizum2[0].id)
+        assertEquals("Cena fin de semana", gastosDeBizum2[0].concepto)
+
+        // bizumSinEnlazar no tiene gastos enlazados
+        val gastosDeBizumSuelto = Gasto.buscarGastosEnlazados(bizumSinEnlazar, todos)
+        assertTrue(gastosDeBizumSuelto.isEmpty())
+
+        // Si se pasa un gasto en vez de un ingreso, debe devolver lista vacía
+        val gastosDeUnGasto = Gasto.buscarGastosEnlazados(gasto1, todos)
+        assertTrue(gastosDeUnGasto.isEmpty())
+    }
 }

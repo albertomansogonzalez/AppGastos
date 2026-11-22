@@ -220,5 +220,14 @@ data class Gasto(
             val sumaBizums = todosLosMovimientos.filter { it.id in gasto.bizumsEnlazados }.sumOf { it.monto }
             return gasto.monto - sumaBizums
         }
+
+        /**
+         * Para un movimiento de tipo ingreso (Bizum), busca todos los gastos que tengan este
+         * ingreso enlazado en su lista [bizumsEnlazados].
+         */
+        fun buscarGastosEnlazados(ingreso: Gasto, todosLosMovimientos: List<Gasto>): List<Gasto> {
+            if (!ingreso.esIngreso) return emptyList()
+            return todosLosMovimientos.filter { !it.esIngreso && ingreso.id in it.bizumsEnlazados }
+        }
     }
 }

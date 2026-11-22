@@ -1576,6 +1576,9 @@ fun GastoItemCard(
             0.0
         }
     }
+    val gastosEnlazados = remember(gasto.id, gasto.esIngreso, todosLosMovimientos) {
+        Gasto.buscarGastosEnlazados(gasto, todosLosMovimientos)
+    }
 
     Card(
         onClick = onClick,
@@ -1658,6 +1661,40 @@ fun GastoItemCard(
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                        if (gasto.esIngreso && gastosEnlazados.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = "Gasto enlazado",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                    val textoGasto = if (gastosEnlazados.size == 1) {
+                                        val primerGasto = gastosEnlazados.first()
+                                        val nombre = if (!primerGasto.descripcion.isNullOrBlank()) primerGasto.descripcion else primerGasto.concepto
+                                        "Gasto: $nombre"
+                                    } else {
+                                        "${gastosEnlazados.size} gastos"
+                                    }
+                                    Text(
+                                        text = textoGasto,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -2661,6 +2698,84 @@ fun ModificarCategoriaDialog(
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF047857)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Mostrar gastos enlazados si es un ingreso
+                if (gasto.esIngreso) {
+                    val gastosEnlazados = remember(gasto.id, todosLosMovimientos) {
+                        Gasto.buscarGastosEnlazados(gasto, todosLosMovimientos)
+                    }
+                    if (gastosEnlazados.isNotEmpty()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (gastosEnlazados.size == 1) "Gasto enlazado:" else "Gastos enlazados (${gastosEnlazados.size}):",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                for (gastoEnlazado in gastosEnlazados) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                                val desc = if (!gastoEnlazado.descripcion.isNullOrBlank()) gastoEnlazado.descripcion else gastoEnlazado.concepto
+                                                Text(
+                                                    text = desc,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${gastoEnlazado.categoria} • ${dateFormat.format(Date(gastoEnlazado.fecha))}",
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.outline
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "-" + currencyFormat.format(gastoEnlazado.monto),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

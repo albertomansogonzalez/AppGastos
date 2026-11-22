@@ -1625,7 +1625,7 @@ fun GastoItemCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (gasto.bizumsEnlazados.isNotEmpty()) {
+                        if (!gasto.esIngreso && gasto.bizumsEnlazados.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(3.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -2452,7 +2452,11 @@ fun ModificarCategoriaDialog(
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
 
     val bizumsEnRango = remember(gasto, todosLosMovimientos) {
-        Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+        if (!gasto.esIngreso) {
+            Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+        } else {
+            emptyList()
+        }
     }
 
     if (showEnlazarBizumsDialog) {
@@ -2556,68 +2560,70 @@ fun ModificarCategoriaDialog(
                     }
                 }
 
-                // Opción para Enlazar Bizums
-                OutlinedButton(
-                    onClick = { showEnlazarBizumsDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Link,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (bizumsEnlazadosIds.isNotEmpty()) "Bizums enlazados (${bizumsEnlazadosIds.size})" else "Enlazar bizums",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                    if (bizumsEnRango.isNotEmpty() && bizumsEnlazadosIds.isEmpty()) {
+                // Opción para Enlazar Bizums (solo en tipos gasto)
+                if (!gasto.esIngreso) {
+                    OutlinedButton(
+                        onClick = { showEnlazarBizumsDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = "${bizumsEnRango.size}",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                        Text(
+                            text = if (bizumsEnlazadosIds.isNotEmpty()) "Bizums enlazados (${bizumsEnlazadosIds.size})" else "Enlazar bizums",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                        if (bizumsEnRango.isNotEmpty() && bizumsEnlazadosIds.isEmpty()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "${bizumsEnRango.size}",
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
-                }
 
-                if (bizumsEnlazadosIds.isNotEmpty()) {
-                    val totalEnlazados = todosLosMovimientos.filter { it.id in bizumsEnlazadosIds }.sumOf { it.monto }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    if (bizumsEnlazadosIds.isNotEmpty()) {
+                        val totalEnlazados = todosLosMovimientos.filter { it.id in bizumsEnlazadosIds }.sumOf { it.monto }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                         ) {
-                            Text(
-                                text = "${bizumsEnlazadosIds.size} ${if (bizumsEnlazadosIds.size == 1) "Bizum enlazado" else "Bizums enlazados"}",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "+${currencyFormat.format(totalEnlazados)}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF047857)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${bizumsEnlazadosIds.size} ${if (bizumsEnlazadosIds.size == 1) "Bizum enlazado" else "Bizums enlazados"}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "+${currencyFormat.format(totalEnlazados)}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF047857)
+                                )
+                            }
                         }
                     }
                 }
@@ -2679,7 +2685,13 @@ fun ModificarCategoriaDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onGuardar(categoriaSeleccionada, descripcionTexto.trim().ifEmpty { null }, bizumsEnlazadosIds) },
+                onClick = {
+                    onGuardar(
+                        categoriaSeleccionada,
+                        descripcionTexto.trim().ifEmpty { null },
+                        if (!gasto.esIngreso) bizumsEnlazadosIds else emptySet()
+                    )
+                },
                 enabled = categoriaSeleccionada.isNotBlank()
             ) {
                 Text("Guardar")

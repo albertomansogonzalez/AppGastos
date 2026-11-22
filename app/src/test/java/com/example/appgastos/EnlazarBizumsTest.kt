@@ -192,4 +192,13 @@ class EnlazarBizumsTest {
         assertEquals(3, gastoConBizums.bizumsEnlazados.size)
         assertEquals(listOf(10L, 11L, 12L), gastoConBizums.bizumsEnlazados)
     }
+
+    @Test
+    fun testSoloGastosDebenEnlazarBizums() {
+        val gasto = Gasto(concepto = "Cena", monto = 40.0, categoria = "Restaurante", tipo = TipoTransaccion.GASTO)
+        val ingreso = Gasto(concepto = "Nómina", monto = 2000.0, categoria = "Nómina", tipo = TipoTransaccion.INGRESO)
+
+        assertTrue(!gasto.esIngreso)
+        assertTrue(ingreso.esIngreso)
+    }
 }

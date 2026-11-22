@@ -1,6 +1,8 @@
 package com.example.appgastos
 
 import com.example.appgastos.data.csv.CsvValidator
+import com.example.appgastos.data.model.Gasto
+import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.viewmodel.GastosViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -107,5 +109,30 @@ class PalabrasClaveTest {
         assertEquals("Nómina", CsvValidator.inferirCategoriaIngreso("Abono de salario", customMap))
         // Regla por defecto si no está en custom
         assertEquals("Bizum", CsvValidator.inferirCategoriaIngreso("Bizum de Pedro", customMap))
+    }
+
+    @Test
+    fun testReclasificarMovimientosExistentes() {
+        val movimientos = listOf(
+            Gasto(id = 1, concepto = "Veterinario centro", monto = 45.0, categoria = "Otros", tipo = TipoTransaccion.GASTO),
+            Gasto(id = 2, concepto = "Compra Mercadona", monto = 30.0, categoria = "Alimentación", tipo = TipoTransaccion.GASTO),
+            Gasto(id = 3, concepto = "Inquilino Juan piso", monto = 500.0, categoria = "Otros", tipo = TipoTransaccion.INGRESO)
+        )
+
+        val customGastos = mapOf("Mascotas" to listOf("veterinario"))
+        val customIngresos = mapOf("Alquiler" to listOf("inquilino"))
+
+        val reclasificados = movimientos.map { gasto ->
+            val nuevaCat = if (gasto.esIngreso) {
+                CsvValidator.inferirCategoriaIngreso(gasto.concepto, customIngresos)
+            } else {
+                CsvValidator.inferirCategoria(gasto.concepto, customGastos)
+            }
+            gasto.copy(categoria = nuevaCat)
+        }
+
+        assertEquals("Mascotas", reclasificados[0].categoria)
+        assertEquals("Alimentación", reclasificados[1].categoria)
+        assertEquals("Alquiler", reclasificados[2].categoria)
     }
 }

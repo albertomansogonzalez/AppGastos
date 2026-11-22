@@ -234,6 +234,37 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun recalcularCategorias() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val todos = dbHelper.getAllGastos()
+            val updates = mutableListOf<Pair<Long, String>>()
+            val palabrasGasto = _palabrasClaveGasto.value
+            val palabrasIngreso = _palabrasClaveIngreso.value
+
+            for (gasto in todos) {
+                val nuevaCat = if (gasto.esIngreso) {
+                    CsvValidator.inferirCategoriaIngreso(gasto.concepto, palabrasIngreso)
+                } else {
+                    CsvValidator.inferirCategoria(gasto.concepto, palabrasGasto)
+                }
+                if (nuevaCat != gasto.categoria) {
+                    updates.add(Pair(gasto.id, nuevaCat))
+                }
+            }
+
+            if (updates.isNotEmpty()) {
+                dbHelper.updateCategoriasBatch(updates)
+                cargarGastos()
+                _mensajeConfirmacion.value = when (updates.size) {
+                    1 -> "Se ha reclasificado 1 movimiento."
+                    else -> "Se han reclasificado ${updates.size} movimientos."
+                }
+            } else {
+                _mensajeConfirmacion.value = "Todos los movimientos ya coincidían con sus categorías."
+            }
+        }
+    }
+
     fun agregarCategoriaGasto(nombre: String): Boolean {
         val clean = nombre.trim()
         if (clean.isEmpty() || _categoriasGasto.value.any { it.equals(clean, ignoreCase = true) }) return false

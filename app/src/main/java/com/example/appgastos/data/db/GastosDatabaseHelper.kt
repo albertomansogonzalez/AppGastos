@@ -276,6 +276,26 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         return db.update(TABLE_GASTOS, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
     }
 
+    fun updateCategoriasBatch(updates: List<Pair<Long, String>>): Int {
+        if (updates.isEmpty()) return 0
+        val db = writableDatabase
+        db.beginTransaction()
+        var updatedCount = 0
+        try {
+            for ((id, nuevaCat) in updates) {
+                val values = ContentValues().apply {
+                    put(COLUMN_CATEGORIA, nuevaCat)
+                }
+                val rows = db.update(TABLE_GASTOS, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
+                if (rows > 0) updatedCount++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return updatedCount
+    }
+
     fun deleteGasto(id: Long): Int {
         val db = writableDatabase
         db.delete(TABLE_DESCRIPCIONES, "$COLUMN_DESC_GASTO_ID = ?", arrayOf(id.toString()))

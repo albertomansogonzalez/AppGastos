@@ -1844,6 +1844,8 @@ fun ConfiguracionCategoriasDialog(
     var textoEdicion by remember { mutableStateOf("") }
     var categoriaEditandoPalabras by remember { mutableStateOf<String?>(null) }
     var textoPalabrasEdicion by remember { mutableStateOf("") }
+    var showDialogRecalcular by remember { mutableStateOf(false) }
+    var categoriaParaGuardar by remember { mutableStateOf<Triple<String, Boolean, String>?>(null) }
     var mensajeError by remember { mutableStateOf<String?>(null) }
 
     val esGasto = pestanaSeleccionada == 0
@@ -1953,6 +1955,8 @@ fun ConfiguracionCategoriasDialog(
                             pestanaSeleccionada = 0
                             categoriaEnEdicion = null
                             categoriaEditandoPalabras = null
+                            showDialogRecalcular = false
+                            categoriaParaGuardar = null
                             mensajeError = null
                         },
                         text = { Text("Gastos (${categoriasGasto.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
@@ -1971,6 +1975,8 @@ fun ConfiguracionCategoriasDialog(
                             pestanaSeleccionada = 1
                             categoriaEnEdicion = null
                             categoriaEditandoPalabras = null
+                            showDialogRecalcular = false
+                            categoriaParaGuardar = null
                             mensajeError = null
                         },
                         text = { Text("Ingresos (${categoriasIngreso.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
@@ -2241,9 +2247,8 @@ fun ConfiguracionCategoriasDialog(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Button(
                                             onClick = {
-                                                viewModel.guardarPalabrasClave(cat, esGasto, textoPalabrasEdicion)
-                                                categoriaEditandoPalabras = null
-                                                textoPalabrasEdicion = ""
+                                                categoriaParaGuardar = Triple(cat, esGasto, textoPalabrasEdicion)
+                                                showDialogRecalcular = true
                                             },
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                                         ) {
@@ -2307,6 +2312,8 @@ fun ConfiguracionCategoriasDialog(
                         viewModel.restaurarCategoriasPorDefecto()
                         categoriaEnEdicion = null
                         categoriaEditandoPalabras = null
+                        showDialogRecalcular = false
+                        categoriaParaGuardar = null
                         mensajeError = null
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -2321,6 +2328,75 @@ fun ConfiguracionCategoriasDialog(
             }
         }
     )
+
+    if (showDialogRecalcular && categoriaParaGuardar != null) {
+        val (catGuardar, esGastoGuardar, textoGuardar) = categoriaParaGuardar!!
+        AlertDialog(
+            onDismissRequest = {
+                showDialogRecalcular = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Recalcular categorías",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "¿Deseas recalcular las categorías para todos los elementos ya guardados en la base de datos?",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.guardarPalabrasClave(catGuardar, esGastoGuardar, textoGuardar)
+                        viewModel.recalcularCategorias()
+                        showDialogRecalcular = false
+                        categoriaParaGuardar = null
+                        categoriaEditandoPalabras = null
+                        textoPalabrasEdicion = ""
+                    }
+                ) {
+                    Text("Sí, recalcular")
+                }
+            },
+            dismissButton = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            showDialogRecalcular = false
+                        }
+                    ) {
+                        Text("Cancelar")
+                    }
+                    TextButton(
+                        onClick = {
+                            viewModel.guardarPalabrasClave(catGuardar, esGastoGuardar, textoGuardar)
+                            showDialogRecalcular = false
+                            categoriaParaGuardar = null
+                            categoriaEditandoPalabras = null
+                            textoPalabrasEdicion = ""
+                        }
+                    ) {
+                        Text("No")
+                    }
+                }
+            }
+        )
+    }
 }
 
 /**

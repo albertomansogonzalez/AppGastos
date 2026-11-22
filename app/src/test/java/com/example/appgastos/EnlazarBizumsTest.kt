@@ -201,4 +201,38 @@ class EnlazarBizumsTest {
         assertTrue(!gasto.esIngreso)
         assertTrue(ingreso.esIngreso)
     }
+
+    @Test
+    fun testCalculoGastoNetoConBizumsEnlazados() {
+        val bizum1 = Gasto(id = 2, concepto = "Bizum Marta", monto = 15.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizum2 = Gasto(id = 3, concepto = "Bizum Carlos", monto = 10.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+
+        // Caso 1: Gasto con bizums enlazados (50€ - 25€ = 25€)
+        val gasto = Gasto(
+            id = 1,
+            concepto = "Cena grupo",
+            monto = 50.0,
+            categoria = "Restaurante",
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(2L, 3L)
+        )
+        val todos = listOf(gasto, bizum1, bizum2)
+        val neto = Gasto.calcularGastoNetoConBizums(gasto, todos)
+        assertEquals(25.0, neto, 0.001)
+
+        // Caso 2: Gasto sin bizums enlazados
+        val gastoSinBizums = Gasto(id = 4, concepto = "Cine", monto = 12.0, categoria = "Ocio", tipo = TipoTransaccion.GASTO)
+        assertEquals(12.0, Gasto.calcularGastoNetoConBizums(gastoSinBizums, todos), 0.001)
+
+        // Caso 3: Gasto cubierto al 100% (25€ - 25€ = 0€)
+        val gastoCubierto = Gasto(
+            id = 5,
+            concepto = "Regalo común",
+            monto = 25.0,
+            categoria = "Regalo",
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(2L, 3L)
+        )
+        assertEquals(0.0, Gasto.calcularGastoNetoConBizums(gastoCubierto, todos), 0.001)
+    }
 }

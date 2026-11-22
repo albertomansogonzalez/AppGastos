@@ -210,5 +210,15 @@ data class Gasto(
             }
             return ((calTarget.timeInMillis - calRef.timeInMillis) / (24L * 60L * 60L * 1000L)).toInt()
         }
+
+        /**
+         * Calcula el importe neto de un gasto restando la suma de todos los Bizums enlazados.
+         * Si el movimiento es ingreso o no tiene Bizums enlazados, devuelve el monto original.
+         */
+        fun calcularGastoNetoConBizums(gasto: Gasto, todosLosMovimientos: List<Gasto>): Double {
+            if (gasto.esIngreso || gasto.bizumsEnlazados.isEmpty()) return gasto.monto
+            val sumaBizums = todosLosMovimientos.filter { it.id in gasto.bizumsEnlazados }.sumOf { it.monto }
+            return gasto.monto - sumaBizums
+        }
     }
 }

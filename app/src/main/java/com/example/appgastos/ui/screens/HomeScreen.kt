@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -691,6 +692,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 items(gastosFiltrados, key = { it.id }) { gasto ->
                     GastoItemCard(
                         gasto = gasto,
+                        todosLosMovimientos = gastos,
                         onClick = { gastoParaModificarCategoria = gasto }
                     )
                 }
@@ -1558,12 +1560,22 @@ fun ValidacionCsvDialog(
 @Composable
 fun GastoItemCard(
     gasto: Gasto,
+    todosLosMovimientos: List<Gasto> = emptyList(),
     onClick: () -> Unit = {}
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val icono = iconoCategoria(gasto.categoria, gasto.esIngreso)
     val colorCat = colorCategoria(gasto.categoria, gasto.esIngreso)
+
+    val tieneBizums = !gasto.esIngreso && gasto.bizumsEnlazados.isNotEmpty()
+    val sumaBizums = remember(gasto.bizumsEnlazados, todosLosMovimientos) {
+        if (tieneBizums) {
+            todosLosMovimientos.filter { it.id in gasto.bizumsEnlazados }.sumOf { it.monto }
+        } else {
+            0.0
+        }
+    }
 
     Card(
         onClick = onClick,
@@ -1625,7 +1637,7 @@ fun GastoItemCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!gasto.esIngreso && gasto.bizumsEnlazados.isNotEmpty()) {
+                        if (tieneBizums) {
                             Surface(
                                 shape = RoundedCornerShape(3.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -1656,16 +1668,42 @@ fun GastoItemCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Text(
-                text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = when {
-                    gasto.esAhorro -> Color(0xFF0D9488)
-                    gasto.esIngreso -> Color(0xFF047857)
-                    else -> MaterialTheme.colorScheme.error
+            if (tieneBizums && sumaBizums > 0.0) {
+                val montoRestante = gasto.monto - sumaBizums
+                val textoRestante = when {
+                    kotlin.math.abs(montoRestante) < 0.001 -> currencyFormat.format(0.0)
+                    montoRestante > 0 -> "-" + currencyFormat.format(montoRestante)
+                    else -> "+" + currencyFormat.format(-montoRestante)
                 }
-            )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "-" + currencyFormat.format(gasto.monto),
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.outline,
+                        textDecoration = TextDecoration.LineThrough
+                    )
+                    Text(
+                        text = textoRestante,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (montoRestante <= 0.001) Color(0xFF047857) else MaterialTheme.colorScheme.error
+                    )
+                }
+            } else {
+                Text(
+                    text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        gasto.esAhorro -> Color(0xFF0D9488)
+                        gasto.esIngreso -> Color(0xFF047857)
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                )
+            }
         }
     }
 }

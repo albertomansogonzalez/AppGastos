@@ -28,8 +28,11 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -83,6 +86,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class CriterioOrden {
+    FECHA,
+    CANTIDAD,
+    CATEGORIA
+}
+
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Regalo", "Donaciones", "Ahorro", "Otros")
 val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Regalo", "Ahorro", "Otros")
 
@@ -119,6 +128,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var gastoParaModificarCategoria by remember { mutableStateOf<Gasto?>(null) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
+    var criterioOrden by remember { mutableStateOf(CriterioOrden.FECHA) } // CriterioOrden.FECHA por defecto
+    var ordenDescendente by remember { mutableStateOf(true) }
 
     // 1. Filtrar primero por el mes seleccionado
     val gastosDelMes = remember(gastos, mesSeleccionado) {
@@ -130,13 +141,40 @@ fun HomeScreen(viewModel: GastosViewModel) {
     }
 
     // 2. Filtrar a continuación por el tipo de transacción (Todos, Ingresos, Gastos, Nóminas, Ahorro)
-    val gastosFiltrados = remember(gastosDelMes, filtroTipo) {
+    val gastosFiltradosPorTipo = remember(gastosDelMes, filtroTipo) {
         when (filtroTipo) {
             "INGRESOS" -> gastosDelMes.filter { it.esIngreso }
             "GASTOS" -> Gasto.filtrarGastosSinIngresoAContinuacion(gastosDelMes)
             "NOMINAS" -> gastosDelMes.filter { it.esNomina }
             "AHORRO" -> gastosDelMes.filter { it.esAhorro }
             else -> gastosDelMes
+        }
+    }
+
+    // 3. Ordenar según el criterio seleccionado (Fecha, Cantidad o Categoría)
+    val gastosFiltrados = remember(gastosFiltradosPorTipo, criterioOrden, ordenDescendente) {
+        when (criterioOrden) {
+            CriterioOrden.FECHA -> {
+                if (ordenDescendente) {
+                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.fecha }.thenByDescending { it.id })
+                } else {
+                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.fecha }.thenBy { it.id })
+                }
+            }
+            CriterioOrden.CANTIDAD -> {
+                if (ordenDescendente) {
+                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.monto }.thenByDescending { it.fecha })
+                } else {
+                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.monto }.thenByDescending { it.fecha })
+                }
+            }
+            CriterioOrden.CATEGORIA -> {
+                if (ordenDescendente) {
+                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
+                } else {
+                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
+                }
+            }
         }
     }
 
@@ -454,6 +492,109 @@ fun HomeScreen(viewModel: GastosViewModel) {
                             selectedLabelColor = Color(0xFF0F766E)
                         ),
                         label = { Text("Ahorro ($numAhorro)", fontSize = 12.sp) }
+                    )
+                }
+
+                // Opciones de ordenación (Fecha [por defecto], Cantidad, Categoría)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Ordenar por:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FilterChip(
+                        selected = criterioOrden == CriterioOrden.FECHA,
+                        onClick = {
+                            if (criterioOrden == CriterioOrden.FECHA) {
+                                ordenDescendente = !ordenDescendente
+                            } else {
+                                criterioOrden = CriterioOrden.FECHA
+                                ordenDescendente = true
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        trailingIcon = if (criterioOrden == CriterioOrden.FECHA) {
+                            {
+                                Icon(
+                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null,
+                        label = { Text("Fecha", fontSize = 12.sp) }
+                    )
+
+                    FilterChip(
+                        selected = criterioOrden == CriterioOrden.CANTIDAD,
+                        onClick = {
+                            if (criterioOrden == CriterioOrden.CANTIDAD) {
+                                ordenDescendente = !ordenDescendente
+                            } else {
+                                criterioOrden = CriterioOrden.CANTIDAD
+                                ordenDescendente = true
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.TrendingDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        trailingIcon = if (criterioOrden == CriterioOrden.CANTIDAD) {
+                            {
+                                Icon(
+                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null,
+                        label = { Text("Cantidad", fontSize = 12.sp) }
+                    )
+
+                    FilterChip(
+                        selected = criterioOrden == CriterioOrden.CATEGORIA,
+                        onClick = {
+                            if (criterioOrden == CriterioOrden.CATEGORIA) {
+                                ordenDescendente = !ordenDescendente
+                            } else {
+                                criterioOrden = CriterioOrden.CATEGORIA
+                                ordenDescendente = false
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Category,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        trailingIcon = if (criterioOrden == CriterioOrden.CATEGORIA) {
+                            {
+                                Icon(
+                                    imageVector = if (ordenDescendente) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null,
+                        label = { Text("Categoría", fontSize = 12.sp) }
                     )
                 }
             }

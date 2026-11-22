@@ -1458,7 +1458,7 @@ fun GastoItemCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${if (gasto.esAhorro) "Ahorro" else if (gasto.esIngreso) "Ingreso" else "Gasto"} • ${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
+                        text = "${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.outline,
                         maxLines = 1,

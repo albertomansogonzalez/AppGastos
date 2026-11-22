@@ -14,6 +14,9 @@ class PalabrasClaveTest {
         assertTrue(palabrasAlimentacion.contains("mercadona"))
         assertTrue(palabrasAlimentacion.contains("carrefour"))
         assertTrue(palabrasAlimentacion.contains("lidl"))
+        assertTrue(palabrasAlimentacion.contains("alimento"))
+        org.junit.Assert.assertFalse(palabrasAlimentacion.contains("aliment"))
+        org.junit.Assert.assertFalse(palabrasAlimentacion.contains("santa teresa"))
 
         val palabrasGasolina = GastosViewModel.obtenerPalabrasPorDefecto("Gasolina", esGasto = true)
         assertTrue(palabrasGasolina.contains("repsol"))
@@ -60,6 +63,8 @@ class PalabrasClaveTest {
     @Test
     fun testInferirCategoriaSinCustomRules() {
         assertEquals("Alimentación", CsvValidator.inferirCategoria("Compra Mercadona"))
+        assertEquals("Alimentación", CsvValidator.inferirCategoria("Compra alimento para casa"))
+        assertEquals("Otros", CsvValidator.inferirCategoria("Pasteleria Santa Teresa"))
         assertEquals("Gasolina", CsvValidator.inferirCategoria("Estación Repsol"))
         assertEquals("Restaurante", CsvValidator.inferirCategoria("Cena McDonalds"))
         assertEquals("Internet", CsvValidator.inferirCategoria("Recibo Digi Fibra"))

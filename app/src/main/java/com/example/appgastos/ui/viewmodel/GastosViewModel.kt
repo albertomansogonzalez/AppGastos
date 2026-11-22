@@ -59,7 +59,7 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Internet" to listOf("internet", "fibra", "vodafone", "orange", "movistar", "digi", "yoigo", "o2", "masmovil"),
             "Regalo" to listOf("regalo"),
             "Donaciones" to listOf("donacion", "donación", "donativo", "cruz roja", "unicef", "acnur", "ong"),
-            "Alimentación" to listOf("mercadona", "carrefour", "lidl", "dia", "alcampo", "supermercado", "aliment", "comida", "panaderia", "santa teresa"),
+            "Alimentación" to listOf("mercadona", "carrefour", "lidl", "dia", "alcampo", "supermercado", "alimento", "comida", "panaderia"),
             "Transporte" to listOf("metro", "renfe", "uber", "cabify", "taxi", "peaje", "transporte"),
             "Ocio" to listOf("bershka", "zara", "pull", "stradivarius", "decathlon", "steam", "cine", "netflix", "spotify", "hbo", "ocio", "juego", "guardian"),
             "Hogar" to listOf("luz", "agua", "gas", "iberdrola", "endesa", "naturgy", "alquiler", "comunidad", "leroy", "ikea", "hogar"),

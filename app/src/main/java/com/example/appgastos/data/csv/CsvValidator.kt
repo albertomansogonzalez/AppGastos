@@ -323,8 +323,8 @@ object CsvValidator {
 
             lower.contains("mercadona") || lower.contains("carrefour") || lower.contains("lidl") ||
             lower.contains("dia") || lower.contains("alcampo") || lower.contains("supermercado") ||
-            lower.contains("aliment") || lower.contains("comida") ||
-            lower.contains("panaderia") || lower.contains("santa teresa") -> "Alimentación"
+            lower.contains("alimento") || lower.contains("comida") ||
+            lower.contains("panaderia") -> "Alimentación"
 
             lower.contains("metro") || lower.contains("renfe") || lower.contains("uber") || lower.contains("cabify") ||
             lower.contains("taxi") || lower.contains("peaje") || lower.contains("transporte") -> "Transporte"

@@ -460,12 +460,12 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     }
                 }
             } else {
-                // VISUALIZACIÓN EN TARJETAS (formato único)
+                // VISUALIZACIÓN EN TARJETAS (formato único compacto)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     items(gastosFiltrados, key = { it.id }) { gasto ->
                         GastoItemCard(
@@ -1324,72 +1324,97 @@ fun GastoItemCard(gasto: Gasto, onDelete: () -> Unit) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
-                            if (gasto.esIngreso) Color(0xFFD1FAE5)
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                            when {
+                                gasto.esAhorro -> Color(0xFF0D9488).copy(alpha = 0.15f)
+                                gasto.esIngreso -> Color(0xFFD1FAE5)
+                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icono,
                         contentDescription = gasto.categoria,
-                        tint = if (gasto.esIngreso) Color(0xFF047857) else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        tint = when {
+                            gasto.esAhorro -> Color(0xFF0D9488)
+                            gasto.esIngreso -> Color(0xFF047857)
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
                     Text(
                         text = gasto.concepto,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${if (gasto.esIngreso) "Ingreso" else "Gasto"} • ${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
+                        text = "${if (gasto.esAhorro) "Ahorro" else if (gasto.esIngreso) "Ingreso" else "Gasto"} • ${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.width(6.dp))
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
-                    style = MaterialTheme.typography.bodyLarge,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (gasto.esIngreso) Color(0xFF047857) else MaterialTheme.colorScheme.error
+                    color = when {
+                        gasto.esAhorro -> Color(0xFF0D9488)
+                        gasto.esIngreso -> Color(0xFF047857)
+                        else -> MaterialTheme.colorScheme.error
+                    }
                 )
 
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(28.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Eliminar",
-                        tint = MaterialTheme.colorScheme.outline
+                        tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

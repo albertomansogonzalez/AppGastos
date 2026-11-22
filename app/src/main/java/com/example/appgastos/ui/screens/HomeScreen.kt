@@ -1747,33 +1747,6 @@ fun ConfiguracionCategoriasDialog(
                                 onCheckedChange = { viewModel.toggleEnmascarar(it) }
                             )
                         }
-
-                        if (enmascararActivado) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Protección de privacidad activa",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                                TextButton(
-                                    onClick = { viewModel.regenerarFactorEnmascaramiento() },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Recalcular", fontSize = 11.sp)
-                                }
-                            }
-                        }
                     }
                 }
 

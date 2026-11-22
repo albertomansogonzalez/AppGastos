@@ -446,19 +446,6 @@ fun HomeScreen(viewModel: GastosViewModel) {
                             label = { Text("Todos (${gastosDelMes.size})", fontSize = 12.sp) }
                         )
                         FilterChip(
-                            selected = filtroTipo == "INGRESOS",
-                            onClick = { filtroTipo = "INGRESOS" },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                    contentDescription = null,
-                                    tint = Color(0xFF10B981),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text("Ingresos ($numIngresos)", fontSize = 12.sp) }
-                        )
-                        FilterChip(
                             selected = filtroTipo == "GASTOS",
                             onClick = { filtroTipo = "GASTOS" },
                             leadingIcon = {
@@ -470,6 +457,19 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 )
                             },
                             label = { Text("Gastos ($numGastos)", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "INGRESOS",
+                            onClick = { filtroTipo = "INGRESOS" },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                                    contentDescription = null,
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Ingresos ($numIngresos)", fontSize = 12.sp) }
                         )
                         FilterChip(
                             selected = filtroTipo == "NOMINAS",

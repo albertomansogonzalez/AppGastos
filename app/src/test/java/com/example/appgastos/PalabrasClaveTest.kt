@@ -1,0 +1,106 @@
+package com.example.appgastos
+
+import com.example.appgastos.data.csv.CsvValidator
+import com.example.appgastos.ui.viewmodel.GastosViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PalabrasClaveTest {
+
+    @Test
+    fun testPalabrasPorDefectoGastos() {
+        val palabrasAlimentacion = GastosViewModel.obtenerPalabrasPorDefecto("Alimentación", esGasto = true)
+        assertTrue(palabrasAlimentacion.contains("mercadona"))
+        assertTrue(palabrasAlimentacion.contains("carrefour"))
+        assertTrue(palabrasAlimentacion.contains("lidl"))
+
+        val palabrasGasolina = GastosViewModel.obtenerPalabrasPorDefecto("Gasolina", esGasto = true)
+        assertTrue(palabrasGasolina.contains("repsol"))
+        assertTrue(palabrasGasolina.contains("cepsa"))
+        assertTrue(palabrasGasolina.contains("combustible"))
+
+        val palabrasRestaurante = GastosViewModel.obtenerPalabrasPorDefecto("Restaurante", esGasto = true)
+        assertTrue(palabrasRestaurante.contains("restaurante"))
+        assertTrue(palabrasRestaurante.contains("burger"))
+
+        val palabrasInternet = GastosViewModel.obtenerPalabrasPorDefecto("Internet", esGasto = true)
+        assertTrue(palabrasInternet.contains("internet"))
+        assertTrue(palabrasInternet.contains("fibra"))
+
+        val palabrasDonaciones = GastosViewModel.obtenerPalabrasPorDefecto("Donaciones", esGasto = true)
+        assertTrue(palabrasDonaciones.contains("donacion"))
+        assertTrue(palabrasDonaciones.contains("ong"))
+    }
+
+    @Test
+    fun testPalabrasPorDefectoIngresos() {
+        val palabrasNomina = GastosViewModel.obtenerPalabrasPorDefecto("Nómina", esGasto = false)
+        assertTrue(palabrasNomina.contains("nomina"))
+        assertTrue(palabrasNomina.contains("salario"))
+        assertTrue(palabrasNomina.contains("sueldo"))
+
+        val palabrasBizum = GastosViewModel.obtenerPalabrasPorDefecto("Bizum", esGasto = false)
+        assertTrue(palabrasBizum.contains("bizum"))
+
+        val palabrasTransferencia = GastosViewModel.obtenerPalabrasPorDefecto("Transferencia", esGasto = false)
+        assertTrue(palabrasTransferencia.contains("transferencia"))
+        assertTrue(palabrasTransferencia.contains("traspaso"))
+    }
+
+    @Test
+    fun testPalabrasPorDefectoInsensibleMayusculasYTildes() {
+        val palabras1 = GastosViewModel.obtenerPalabrasPorDefecto("alimentacion", esGasto = true)
+        assertTrue(palabras1.contains("mercadona"))
+
+        val palabras2 = GastosViewModel.obtenerPalabrasPorDefecto("NOMINA", esGasto = false)
+        assertTrue(palabras2.contains("nomina"))
+    }
+
+    @Test
+    fun testInferirCategoriaSinCustomRules() {
+        assertEquals("Alimentación", CsvValidator.inferirCategoria("Compra Mercadona"))
+        assertEquals("Gasolina", CsvValidator.inferirCategoria("Estación Repsol"))
+        assertEquals("Restaurante", CsvValidator.inferirCategoria("Cena McDonalds"))
+        assertEquals("Internet", CsvValidator.inferirCategoria("Recibo Digi Fibra"))
+        assertEquals("Donaciones", CsvValidator.inferirCategoria("Aportación Cruz Roja"))
+        assertEquals("Otros", CsvValidator.inferirCategoria("Concepto desconocido xyz"))
+
+        assertEquals("Nómina", CsvValidator.inferirCategoriaIngreso("Nomina Empresa SL"))
+        assertEquals("Bizum", CsvValidator.inferirCategoriaIngreso("Bizum de Juan"))
+        assertEquals("Transferencia", CsvValidator.inferirCategoriaIngreso("Traspaso entre cuentas"))
+    }
+
+    @Test
+    fun testInferirCategoriaConCustomPalabras() {
+        val customMap = mapOf(
+            "Mascotas" to listOf("tiendanimal", "veterinario", "kiwoko"),
+            "Gasolina" to listOf("repsol", "cepsa", "bp", "shell", "petrol"),
+            "Otros" to emptyList()
+        )
+
+        // Categoría nueva detectada por palabras clave personalizadas
+        assertEquals("Mascotas", CsvValidator.inferirCategoria("Factura Clinica Veterinario", customMap))
+        assertEquals("Mascotas", CsvValidator.inferirCategoria("Compra en Tiendanimal Online", customMap))
+
+        // Categoría existente con palabra clave añadida
+        assertEquals("Gasolina", CsvValidator.inferirCategoria("Pago en gasolinera Shell", customMap))
+
+        // Si no coincide con customMap, recurre a reglas por defecto
+        assertEquals("Alimentación", CsvValidator.inferirCategoria("Compra en Carrefour", customMap))
+        assertEquals("Internet", CsvValidator.inferirCategoria("Fibra Orange", customMap))
+    }
+
+    @Test
+    fun testInferirCategoriaIngresoConCustomPalabras() {
+        val customMap = mapOf(
+            "Alquiler" to listOf("inquilino", "renta piso"),
+            "Nómina" to listOf("nomina", "salario")
+        )
+
+        assertEquals("Alquiler", CsvValidator.inferirCategoriaIngreso("Pago renta piso noviembre", customMap))
+        assertEquals("Nómina", CsvValidator.inferirCategoriaIngreso("Abono de salario", customMap))
+        // Regla por defecto si no está en custom
+        assertEquals("Bizum", CsvValidator.inferirCategoriaIngreso("Bizum de Pedro", customMap))
+    }
+}

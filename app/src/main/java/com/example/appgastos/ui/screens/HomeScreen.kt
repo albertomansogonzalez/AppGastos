@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -1833,15 +1834,20 @@ fun ConfiguracionCategoriasDialog(
 ) {
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    val palabrasClaveGasto by viewModel.palabrasClaveGasto.collectAsState()
+    val palabrasClaveIngreso by viewModel.palabrasClaveIngreso.collectAsState()
     val enmascararActivado by viewModel.enmascarar.collectAsState()
     var pestanaSeleccionada by remember { mutableStateOf(0) } // 0 = Gastos, 1 = Ingresos
     var nuevoNombre by remember { mutableStateOf("") }
     var categoriaEnEdicion by remember { mutableStateOf<String?>(null) }
     var textoEdicion by remember { mutableStateOf("") }
+    var categoriaEditandoPalabras by remember { mutableStateOf<String?>(null) }
+    var textoPalabrasEdicion by remember { mutableStateOf("") }
     var mensajeError by remember { mutableStateOf<String?>(null) }
 
     val esGasto = pestanaSeleccionada == 0
     val listaActual = if (esGasto) categoriasGasto else categoriasIngreso
+    val mapaPalabrasActual = if (esGasto) palabrasClaveGasto else palabrasClaveIngreso
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1940,6 +1946,7 @@ fun ConfiguracionCategoriasDialog(
                         onClick = {
                             pestanaSeleccionada = 0
                             categoriaEnEdicion = null
+                            categoriaEditandoPalabras = null
                             mensajeError = null
                         },
                         text = { Text("Gastos (${categoriasGasto.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
@@ -1957,6 +1964,7 @@ fun ConfiguracionCategoriasDialog(
                         onClick = {
                             pestanaSeleccionada = 1
                             categoriaEnEdicion = null
+                            categoriaEditandoPalabras = null
                             mensajeError = null
                         },
                         text = { Text("Ingresos (${categoriasIngreso.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
@@ -2039,6 +2047,8 @@ fun ConfiguracionCategoriasDialog(
                 // Lista de categorías con opciones de visualizar, editar y eliminar
                 listaActual.forEach { cat ->
                     val isEditingThis = categoriaEnEdicion == cat
+                    val isEditingPalabras = categoriaEditandoPalabras == cat
+                    val palabras = mapaPalabrasActual[cat] ?: emptyList()
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -2046,135 +2056,239 @@ fun ConfiguracionCategoriasDialog(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        if (isEditingThis) {
-                            // Modo edición
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = textoEdicion,
-                                    onValueChange = { textoEdicion = it },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = {
-                                        val exito = if (esGasto) {
-                                            viewModel.modificarCategoriaGasto(cat, textoEdicion)
-                                        } else {
-                                            viewModel.modificarCategoriaIngreso(cat, textoEdicion)
-                                        }
-                                        if (exito) {
-                                            categoriaEnEdicion = null
-                                            textoEdicion = ""
-                                            mensajeError = null
-                                        } else {
-                                            mensajeError = "Nombre no válido o duplicado"
-                                        }
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Guardar",
-                                        tint = Color(0xFF047857),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        categoriaEnEdicion = null
-                                        textoEdicion = ""
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Cancelar",
-                                        tint = MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            // Modo visualización
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isEditingThis) {
+                                // Modo edición del nombre de la categoría
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(colorCategoria(cat, !esGasto).copy(alpha = 0.15f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = iconoCategoria(cat, !esGasto),
-                                            contentDescription = null,
-                                            tint = colorCategoria(cat, !esGasto),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = cat,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                    OutlinedTextField(
+                                        value = textoEdicion,
+                                        onValueChange = { textoEdicion = it },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    // Botón Modificar / Editar
                                     IconButton(
                                         onClick = {
-                                            categoriaEnEdicion = cat
-                                            textoEdicion = cat
-                                            mensajeError = null
-                                        },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Edit,
-                                            contentDescription = "Modificar $cat",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-
-                                    // Botón Eliminar
-                                    IconButton(
-                                        onClick = {
-                                            if (esGasto) {
-                                                viewModel.eliminarCategoriaGasto(cat)
+                                            val exito = if (esGasto) {
+                                                viewModel.modificarCategoriaGasto(cat, textoEdicion)
                                             } else {
-                                                viewModel.eliminarCategoriaIngreso(cat)
+                                                viewModel.modificarCategoriaIngreso(cat, textoEdicion)
+                                            }
+                                            if (exito) {
+                                                categoriaEnEdicion = null
+                                                textoEdicion = ""
+                                                mensajeError = null
+                                            } else {
+                                                mensajeError = "Nombre no válido o duplicado"
                                             }
                                         },
-                                        enabled = listaActual.size > 1,
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "Eliminar $cat",
-                                            tint = if (listaActual.size > 1) MaterialTheme.colorScheme.error.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                            modifier = Modifier.size(16.dp)
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Guardar",
+                                            tint = Color(0xFF047857),
+                                            modifier = Modifier.size(18.dp)
                                         )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            categoriaEnEdicion = null
+                                            textoEdicion = ""
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Cancelar",
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Modo visualización del encabezado de la categoría
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(colorCategoria(cat, !esGasto).copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = iconoCategoria(cat, !esGasto),
+                                                contentDescription = null,
+                                                tint = colorCategoria(cat, !esGasto),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = cat,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        // Botón Modificar / Editar nombre
+                                        IconButton(
+                                            onClick = {
+                                                categoriaEnEdicion = cat
+                                                textoEdicion = cat
+                                                mensajeError = null
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Modificar $cat",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+
+                                        // Botón Eliminar categoría
+                                        IconButton(
+                                            onClick = {
+                                                if (esGasto) {
+                                                    viewModel.eliminarCategoriaGasto(cat)
+                                                } else {
+                                                    viewModel.eliminarCategoriaIngreso(cat)
+                                                }
+                                            },
+                                            enabled = listaActual.size > 1,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Eliminar $cat",
+                                                tint = if (listaActual.size > 1) MaterialTheme.colorScheme.error.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Sección de palabras clave para auto-clasificación
+                            if (isEditingPalabras) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Palabras clave para auto-clasificación (separadas por comas):",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    OutlinedTextField(
+                                        value = textoPalabrasEdicion,
+                                        onValueChange = { textoPalabrasEdicion = it },
+                                        placeholder = { Text("ej: repsol, cepsa, gasolina", fontSize = 12.sp) },
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        maxLines = 3
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                categoriaEditandoPalabras = null
+                                                textoPalabrasEdicion = ""
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Cancelar", fontSize = 12.sp)
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Button(
+                                            onClick = {
+                                                viewModel.guardarPalabrasClave(cat, esGasto, textoPalabrasEdicion)
+                                                categoriaEditandoPalabras = null
+                                                textoPalabrasEdicion = ""
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Guardar", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "Palabras clave:",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = if (palabras.isEmpty()) "(Sin palabras clave asignadas)" else palabras.joinToString(", "),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                                color = if (palabras.isEmpty()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontStyle = if (palabras.isEmpty()) FontStyle.Italic else FontStyle.Normal
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                categoriaEditandoPalabras = cat
+                                                textoPalabrasEdicion = palabras.joinToString(", ")
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Editar palabras clave de $cat",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2186,6 +2300,7 @@ fun ConfiguracionCategoriasDialog(
                     onClick = {
                         viewModel.restaurarCategoriasPorDefecto()
                         categoriaEnEdicion = null
+                        categoriaEditandoPalabras = null
                         mensajeError = null
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally)

@@ -52,11 +52,56 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Ahorro",
             "Otros"
         )
+        val DEFAULT_PALABRAS_GASTO: Map<String, List<String>> = mapOf(
+            "Ahorro" to listOf("ahorro", "hucha"),
+            "Gasolina" to listOf("repsol", "cepsa", "bp", "gasolin", "combustible"),
+            "Restaurante" to listOf("restaurante", "bar", "cafe", "cafeteria", "burger", "mcdonald", "telepizza", "pizz", "dominos", "starbucks"),
+            "Internet" to listOf("internet", "fibra", "vodafone", "orange", "movistar", "digi", "yoigo", "o2", "masmovil"),
+            "Regalo" to listOf("regalo"),
+            "Donaciones" to listOf("donacion", "donación", "donativo", "cruz roja", "unicef", "acnur", "ong"),
+            "Alimentación" to listOf("mercadona", "carrefour", "lidl", "dia", "alcampo", "supermercado", "aliment", "comida", "panaderia", "santa teresa"),
+            "Transporte" to listOf("metro", "renfe", "uber", "cabify", "taxi", "peaje", "transporte"),
+            "Ocio" to listOf("bershka", "zara", "pull", "stradivarius", "decathlon", "steam", "cine", "netflix", "spotify", "hbo", "ocio", "juego", "guardian"),
+            "Hogar" to listOf("luz", "agua", "gas", "iberdrola", "endesa", "naturgy", "alquiler", "comunidad", "leroy", "ikea", "hogar"),
+            "Otros" to emptyList()
+        )
+        val DEFAULT_PALABRAS_INGRESO: Map<String, List<String>> = mapOf(
+            "Nómina" to listOf("nomina", "salario", "sueldo"),
+            "Bizum" to listOf("bizum"),
+            "Transferencia" to listOf("transferencia", "traspaso", "abono"),
+            "Devolución" to listOf("devolucion", "reembolso"),
+            "Regalo" to listOf("regalo"),
+            "Ahorro" to listOf("ahorro", "hucha"),
+            "Otros" to emptyList()
+        )
         private const val KEY_CATEGORIAS_GASTO = "pref_categorias_gasto"
         private const val KEY_CATEGORIAS_INGRESO = "pref_categorias_ingreso"
         private const val KEY_ENMASCARAR_ACTIVO = "pref_enmascarar_activo"
         private const val KEY_ENMASCARAR_FACTOR = "pref_enmascarar_factor"
         private const val DELIMITER = ";;"
+
+        private fun normalizarTexto(str: String): String {
+            return str.lowercase().trim()
+                .replace("á", "a")
+                .replace("é", "e")
+                .replace("í", "i")
+                .replace("ó", "o")
+                .replace("ú", "u")
+        }
+
+        fun obtenerPalabrasPorDefecto(categoria: String, esGasto: Boolean): List<String> {
+            val defaults = if (esGasto) DEFAULT_PALABRAS_GASTO else DEFAULT_PALABRAS_INGRESO
+            val catNorm = normalizarTexto(categoria)
+            val entry = defaults.entries.firstOrNull {
+                it.key.equals(categoria, ignoreCase = true) ||
+                normalizarTexto(it.key).equals(catNorm, ignoreCase = true)
+            }
+            if (entry != null) return entry.value
+            if (!esGasto && catNorm.contains("inversion")) {
+                return listOf("interes", "dividendo")
+            }
+            return emptyList()
+        }
     }
 
     private val _enmascarar = MutableStateFlow(prefs.getBoolean(KEY_ENMASCARAR_ACTIVO, false))
@@ -141,17 +186,69 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         _categoriasIngreso.value = list
     }
 
+    private fun prefKeyPalabras(categoria: String, esGasto: Boolean): String {
+        val tipo = if (esGasto) "gasto" else "ingreso"
+        val norm = normalizarTexto(categoria)
+        return "pref_palabras_${tipo}_$norm"
+    }
+
+    fun obtenerPalabrasClave(categoria: String, esGasto: Boolean): List<String> {
+        val key = prefKeyPalabras(categoria, esGasto)
+        return if (prefs.contains(key)) {
+            val raw = prefs.getString(key, "") ?: ""
+            raw.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        } else {
+            obtenerPalabrasPorDefecto(categoria, esGasto)
+        }
+    }
+
+    private fun cargarTodasPalabrasGasto(categorias: List<String>): Map<String, List<String>> {
+        return categorias.associateWith { cat -> obtenerPalabrasClave(cat, esGasto = true) }
+    }
+
+    private fun cargarTodasPalabrasIngreso(categorias: List<String>): Map<String, List<String>> {
+        return categorias.associateWith { cat -> obtenerPalabrasClave(cat, esGasto = false) }
+    }
+
+    private val _palabrasClaveGasto = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val palabrasClaveGasto: StateFlow<Map<String, List<String>>> = _palabrasClaveGasto.asStateFlow()
+
+    private val _palabrasClaveIngreso = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val palabrasClaveIngreso: StateFlow<Map<String, List<String>>> = _palabrasClaveIngreso.asStateFlow()
+
+    fun guardarPalabrasClave(categoria: String, esGasto: Boolean, textoComas: String) {
+        val key = prefKeyPalabras(categoria, esGasto)
+        val palabrasList = textoComas.split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        prefs.edit().putString(key, palabrasList.joinToString(", ")).apply()
+        if (esGasto) {
+            val current = _palabrasClaveGasto.value.toMutableMap()
+            current[categoria] = palabrasList
+            _palabrasClaveGasto.value = current
+        } else {
+            val current = _palabrasClaveIngreso.value.toMutableMap()
+            current[categoria] = palabrasList
+            _palabrasClaveIngreso.value = current
+        }
+    }
+
     fun agregarCategoriaGasto(nombre: String): Boolean {
         val clean = nombre.trim()
         if (clean.isEmpty() || _categoriasGasto.value.any { it.equals(clean, ignoreCase = true) }) return false
-        guardarCategoriasGasto(_categoriasGasto.value + clean)
+        val updated = _categoriasGasto.value + clean
+        guardarCategoriasGasto(updated)
+        _palabrasClaveGasto.value = cargarTodasPalabrasGasto(updated)
         return true
     }
 
     fun agregarCategoriaIngreso(nombre: String): Boolean {
         val clean = nombre.trim()
         if (clean.isEmpty() || _categoriasIngreso.value.any { it.equals(clean, ignoreCase = true) }) return false
-        guardarCategoriasIngreso(_categoriasIngreso.value + clean)
+        val updated = _categoriasIngreso.value + clean
+        guardarCategoriasIngreso(updated)
+        _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(updated)
         return true
     }
 
@@ -163,6 +260,12 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         val updated = _categoriasGasto.value.toMutableList()
         updated[index] = clean
         guardarCategoriasGasto(updated)
+        val palabras = obtenerPalabrasClave(antigua, true)
+        prefs.edit()
+            .putString(prefKeyPalabras(clean, true), palabras.joinToString(", "))
+            .remove(prefKeyPalabras(antigua, true))
+            .apply()
+        _palabrasClaveGasto.value = cargarTodasPalabrasGasto(updated)
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.renameCategoria(antigua, clean)
             cargarGastos()
@@ -178,6 +281,12 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         val updated = _categoriasIngreso.value.toMutableList()
         updated[index] = clean
         guardarCategoriasIngreso(updated)
+        val palabras = obtenerPalabrasClave(antigua, false)
+        prefs.edit()
+            .putString(prefKeyPalabras(clean, false), palabras.joinToString(", "))
+            .remove(prefKeyPalabras(antigua, false))
+            .apply()
+        _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(updated)
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.renameCategoria(antigua, clean)
             cargarGastos()
@@ -189,6 +298,8 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         if (_categoriasGasto.value.size <= 1) return false
         val updated = _categoriasGasto.value.filterNot { it.equals(categoria, ignoreCase = true) }
         guardarCategoriasGasto(updated)
+        prefs.edit().remove(prefKeyPalabras(categoria, true)).apply()
+        _palabrasClaveGasto.value = cargarTodasPalabrasGasto(updated)
         return true
     }
 
@@ -196,12 +307,19 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         if (_categoriasIngreso.value.size <= 1) return false
         val updated = _categoriasIngreso.value.filterNot { it.equals(categoria, ignoreCase = true) }
         guardarCategoriasIngreso(updated)
+        prefs.edit().remove(prefKeyPalabras(categoria, false)).apply()
+        _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(updated)
         return true
     }
 
     fun restaurarCategoriasPorDefecto() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("pref_palabras_") }.forEach { editor.remove(it) }
+        editor.apply()
         guardarCategoriasGasto(DEFAULT_CATEGORIAS_GASTO)
         guardarCategoriasIngreso(DEFAULT_CATEGORIAS_INGRESO)
+        _palabrasClaveGasto.value = cargarTodasPalabrasGasto(DEFAULT_CATEGORIAS_GASTO)
+        _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(DEFAULT_CATEGORIAS_INGRESO)
     }
 
     private val _gastosOriginales = MutableStateFlow<List<Gasto>>(emptyList())
@@ -282,6 +400,8 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
+        _palabrasClaveGasto.value = cargarTodasPalabrasGasto(_categoriasGasto.value)
+        _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(_categoriasIngreso.value)
         cargarGastos()
     }
 
@@ -289,7 +409,13 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             _isValidating.value = true
             val existentes = dbHelper.getAllGastos()
-            val result = CsvValidator.validateCsv(getApplication(), uri, existentes)
+            val result = CsvValidator.validateCsv(
+                context = getApplication(),
+                uri = uri,
+                existingGastos = existentes,
+                palabrasClaveGasto = _palabrasClaveGasto.value,
+                palabrasClaveIngreso = _palabrasClaveIngreso.value
+            )
             _validationResult.value = result
             _isValidating.value = false
         }

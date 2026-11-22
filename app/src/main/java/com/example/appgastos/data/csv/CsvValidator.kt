@@ -59,7 +59,9 @@ object CsvValidator {
     fun validateCsv(
         context: Context,
         uri: Uri,
-        existingGastos: List<Gasto> = emptyList()
+        existingGastos: List<Gasto> = emptyList(),
+        palabrasClaveGasto: Map<String, List<String>>? = null,
+        palabrasClaveIngreso: Map<String, List<String>>? = null
     ): CsvValidationResult {
         val fileName = getFileName(context, uri)
         val errors = mutableListOf<String>()
@@ -216,9 +218,9 @@ object CsvValidator {
                 .setScale(2, RoundingMode.HALF_UP)
                 .toDouble()
             val categoriaFinal = if (esIngreso) {
-                inferirCategoriaIngreso(concepto)
+                inferirCategoriaIngreso(concepto, palabrasClaveIngreso)
             } else {
-                inferirCategoria(concepto)
+                inferirCategoria(concepto, palabrasClaveGasto)
             }
 
             val nuevoGasto = Gasto(
@@ -288,8 +290,16 @@ object CsvValidator {
         )
     }
 
-    private fun inferirCategoria(concepto: String): String {
+    fun inferirCategoria(concepto: String, palabrasCustom: Map<String, List<String>>? = null): String {
         val lower = concepto.lowercase()
+        if (palabrasCustom != null) {
+            for ((categoria, palabras) in palabrasCustom) {
+                if (categoria.equals("Otros", ignoreCase = true)) continue
+                if (palabras.any { palabra -> palabra.isNotBlank() && lower.contains(palabra.trim().lowercase()) }) {
+                    return categoria
+                }
+            }
+        }
         return when {
             lower.contains("ahorro") || lower.contains("hucha") -> "Ahorro"
 
@@ -334,8 +344,16 @@ object CsvValidator {
         }
     }
 
-    private fun inferirCategoriaIngreso(concepto: String): String {
+    fun inferirCategoriaIngreso(concepto: String, palabrasCustom: Map<String, List<String>>? = null): String {
         val lower = concepto.lowercase()
+        if (palabrasCustom != null) {
+            for ((categoria, palabras) in palabrasCustom) {
+                if (categoria.equals("Otros", ignoreCase = true)) continue
+                if (palabras.any { palabra -> palabra.isNotBlank() && lower.contains(palabra.trim().lowercase()) }) {
+                    return categoria
+                }
+            }
+        }
         return when {
             lower.contains("ahorro") || lower.contains("hucha") -> "Ahorro"
             lower.contains("nomina") || lower.contains("salario") || lower.contains("sueldo") -> "Nómina"
@@ -344,7 +362,7 @@ object CsvValidator {
             lower.contains("devolucion") || lower.contains("reembolso") -> "Devolución"
             lower.contains("regalo") -> "Regalo"
             lower.contains("interes") || lower.contains("dividendo") -> "Inversión"
-            else -> "Ingresos"
+            else -> "Otros"
         }
     }
 

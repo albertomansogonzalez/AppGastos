@@ -259,6 +259,13 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun actualizarCategoriaGasto(id: Long, nuevaCategoria: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.updateCategoriaGasto(id, nuevaCategoria.trim())
+            cargarGastos()
+        }
+    }
+
     fun borrarTodosLosGastos() {
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.deleteAllGastos()

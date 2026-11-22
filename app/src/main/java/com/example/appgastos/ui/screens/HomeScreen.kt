@@ -104,6 +104,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var showConfigCategoriasDialog by remember { mutableStateOf(false) }
+    var gastoParaModificarCategoria by remember { mutableStateOf<Gasto?>(null) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
 
@@ -487,6 +488,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     items(gastosFiltrados, key = { it.id }) { gasto ->
                         GastoItemCard(
                             gasto = gasto,
+                            onClick = { gastoParaModificarCategoria = gasto },
                             onDelete = { viewModel.eliminarGasto(gasto.id) }
                         )
                     }
@@ -568,6 +570,19 @@ fun HomeScreen(viewModel: GastosViewModel) {
         ConfiguracionCategoriasDialog(
             viewModel = viewModel,
             onDismiss = { showConfigCategoriasDialog = false }
+        )
+    }
+
+    // Diálogo para modificar la categoría de un movimiento al hacer clic sobre él
+    gastoParaModificarCategoria?.let { gastoAModificar ->
+        ModificarCategoriaDialog(
+            gasto = gastoAModificar,
+            categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
+            onGuardar = { nuevaCategoria ->
+                viewModel.actualizarCategoriaGasto(gastoAModificar.id, nuevaCategoria)
+                gastoParaModificarCategoria = null
+            },
+            onDismiss = { gastoParaModificarCategoria = null }
         )
     }
 }
@@ -1344,12 +1359,17 @@ fun ValidacionCsvDialog(
 }
 
 @Composable
-fun GastoItemCard(gasto: Gasto, onDelete: () -> Unit) {
+fun GastoItemCard(
+    gasto: Gasto,
+    onClick: () -> Unit = {},
+    onDelete: () -> Unit
+) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val icono = iconoCategoria(gasto.categoria, gasto.esIngreso)
 
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(
@@ -1905,6 +1925,151 @@ fun ConfiguracionCategoriasDialog(
         confirmButton = {
             Button(onClick = onDismiss) {
                 Text("Cerrar")
+            }
+        }
+    )
+}
+
+/**
+ * Diálogo para modificar la categoría de un movimiento existente al hacer clic sobre él
+ */
+@Composable
+fun ModificarCategoriaDialog(
+    gasto: Gasto,
+    categorias: List<String>,
+    onGuardar: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
+    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Modificar Categoría",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Ficha resumen del movimiento seleccionado
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = gasto.concepto,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${if (gasto.esIngreso) "Ingreso" else "Gasto"} • ${dateFormat.format(Date(gasto.fecha))}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (gasto.esIngreso) Color(0xFF047857) else MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Text(
+                            text = "Categoría actual: ${gasto.categoria}",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Selecciona una nueva categoría:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Categorías en cuadrícula de 2 columnas
+                categorias.chunked(2).forEach { fila ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        fila.forEach { cat ->
+                            val isSelected = cat.equals(categoriaSeleccionada, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { categoriaSeleccionada = cat },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = iconoCategoria(cat, gasto.esIngreso),
+                                        contentDescription = null,
+                                        tint = colorCategoria(cat, gasto.esIngreso),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = cat,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (fila.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onGuardar(categoriaSeleccionada) },
+                enabled = categoriaSeleccionada.isNotBlank()
+            ) {
+                Text("Guardar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
             }
         }
     )

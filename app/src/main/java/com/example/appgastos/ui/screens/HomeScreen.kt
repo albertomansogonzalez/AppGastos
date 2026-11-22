@@ -1043,19 +1043,6 @@ fun ValidacionCsvDialog(
                             fontWeight = FontWeight.Medium
                         )
 
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "⚖️ Importación al 50%: todos los importes se dividen entre 2",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-
                         // Desglose de nuevos vs duplicados
                         if (resultado.isValid) {
                             Spacer(modifier = Modifier.height(2.dp))
@@ -1304,9 +1291,9 @@ fun ValidacionCsvDialog(
                                         fontWeight = FontWeight.Bold,
                                         color = if (item.esIngreso) Color(0xFF047857) else MaterialTheme.colorScheme.error
                                     )
-                                    if (item.importeOriginal != null) {
+                                    if (item.importeOriginal != null && item.importeOriginal != item.importe) {
                                         Text(
-                                            text = "orig. ${item.importeOriginal} (÷2)",
+                                            text = "orig. ${item.importeOriginal}",
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.outline
                                         )
@@ -1397,7 +1384,7 @@ fun ValidacionCsvDialog(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Guardar (${resultado.newGastos.size}) nuevos en BD (÷2)")
+                    Text("Guardar (${resultado.newGastos.size}) nuevos en BD")
                 }
             } else {
                 Button(onClick = onDismiss) {

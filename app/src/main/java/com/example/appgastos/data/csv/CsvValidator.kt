@@ -481,10 +481,18 @@ object CsvValidator {
 
     private fun getFileName(context: Context, uri: Uri): String {
         var name = "extracto.csv"
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (nameIndex != -1 && cursor.moveToFirst()) {
-                name = cursor.getString(nameIndex) ?: name
+        try {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && cursor.moveToFirst()) {
+                    name = cursor.getString(nameIndex) ?: name
+                }
+            }
+        } catch (_: Exception) {
+            // En caso de error al consultar el ContentResolver, intentamos obtener el nombre de la URI
+            uri.lastPathSegment?.let { segment ->
+                val clean = segment.substringAfterLast('/')
+                if (clean.isNotBlank()) name = clean
             }
         }
         return name

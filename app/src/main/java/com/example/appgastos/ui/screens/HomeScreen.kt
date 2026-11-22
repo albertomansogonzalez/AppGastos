@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.appgastos.data.csv.CsvValidationResult
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.ResumenMes
@@ -1851,6 +1852,11 @@ fun ConfiguracionCategoriasDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .padding(horizontal = 12.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

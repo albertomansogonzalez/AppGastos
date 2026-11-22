@@ -1,6 +1,7 @@
 package com.example.appgastos
 
 import com.example.appgastos.data.csv.CsvValidator
+import com.example.appgastos.ui.screens.ManzanaIcon
 import com.example.appgastos.ui.screens.colorCategoria
 import com.example.appgastos.ui.screens.iconoCategoria
 import com.example.appgastos.ui.viewmodel.GastosViewModel
@@ -38,6 +39,8 @@ class CategoriasTest {
         assertEquals(Icons.Default.VolunteerActivism, iconoCategoria("ONG"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Restaurante"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Bar"))
+        assertEquals(ManzanaIcon, iconoCategoria("Alimentación"))
+        assertEquals(ManzanaIcon, iconoCategoria("comida"))
     }
 
     @Test
@@ -48,7 +51,7 @@ class CategoriasTest {
         assertEquals(Color(0xFFEC4899), colorCategoria("Regalo"))
         assertEquals(Color(0xFF14B8A6), colorCategoria("Donaciones"))
         assertEquals(Color(0xFF0D9488), colorCategoria("Ahorro"))
-        assertEquals(Color(0xFF10B981), colorCategoria("Alimentación"))
+        assertEquals(Color(0xFFE53935), colorCategoria("Alimentación"))
         assertEquals(Color(0xFF0284C7), colorCategoria("Transporte"))
     }
 }

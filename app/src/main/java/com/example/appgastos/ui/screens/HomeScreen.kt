@@ -62,7 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -949,7 +951,7 @@ fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {
     if (cat.contains("internet") || cat.contains("fibra") || cat.contains("wifi")) return Color(0xFF2563EB)
     if (cat.contains("regalo")) return Color(0xFFEC4899)
     if (cat.contains("donacion") || cat.contains("donación") || cat.contains("donativo") || cat.contains("ong")) return Color(0xFF14B8A6)
-    if (cat.contains("aliment") || cat.contains("comida") || cat.contains("supermerc")) return Color(0xFF10B981)
+    if (cat.contains("aliment") || cat.contains("comida") || cat.contains("supermerc")) return Color(0xFFE53935)
     if (cat.contains("transporte")) return Color(0xFF0284C7)
     if (cat.contains("ocio")) return Color(0xFF8B5CF6)
     if (cat.contains("hogar")) return Color(0xFFF59E0B)
@@ -1483,8 +1485,26 @@ fun GastoItemCard(
     }
 }
 
+val ManzanaIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Manzana",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).addPath(
+        pathData = PathParser().parsePathString(
+            "M7.038 18.963Q5 16.925 5 14q0-2.35 1.388-4.212t3.637-2.513q-.825-.2-1.437-.712T7.6 5.325T7.075 3.75t-.05-1.725q1.025-.125 1.95.125t1.675.8t1.238 1.325t.587 1.75q.325-.775.788-1.463T14.3 3.3q.275-.275.7-.275t.7.275t.275.7t-.275.7q-.55.55-.975 1.213T14.1 7.325q2.2.7 3.55 2.538T19 14q0 2.925-2.037 4.963T12 21t-4.962-2.037"
+        ).toNodes(),
+        fill = SolidColor(Color.Black)
+    ).build()
+}
+
 fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
     val cat = categoria.lowercase()
+    if (cat.contains("aliment") || cat.contains("comida") || cat.contains("manzana")) {
+        return ManzanaIcon
+    }
     if (cat.contains("ahorro") || cat.contains("hucha")) {
         return Icons.Default.Savings
     }
@@ -1508,7 +1528,6 @@ fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
     }
     if (esIngreso) return Icons.AutoMirrored.Filled.TrendingUp
     return when {
-        cat.contains("aliment") || cat.contains("comida") -> Icons.Default.ShoppingBag
         cat.contains("transporte") -> Icons.Default.DirectionsCar
         cat.contains("ocio") -> Icons.Default.Movie
         cat.contains("hogar") -> Icons.Default.Home

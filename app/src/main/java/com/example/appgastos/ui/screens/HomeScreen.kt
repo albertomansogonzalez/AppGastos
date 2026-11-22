@@ -780,8 +780,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
             gasto = gastoAModificar,
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
             todosLosMovimientos = gastos,
-            onGuardar = { nuevaCategoria, nuevaDescripcion ->
-                viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion)
+            onGuardar = { nuevaCategoria, nuevaDescripcion, nuevosBizums ->
+                viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion, nuevosBizums)
                 gastoParaModificarCategoria = null
             },
             onDelete = {
@@ -1614,13 +1614,43 @@ fun GastoItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.outline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "${gasto.categoria} • ${dateFormat.format(Date(gasto.fecha))}",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (gasto.bizumsEnlazados.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = "Bizums enlazados",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                    Text(
+                                        text = "${gasto.bizumsEnlazados.size}",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2410,14 +2440,14 @@ fun ModificarCategoriaDialog(
     gasto: Gasto,
     categorias: List<String>,
     todosLosMovimientos: List<Gasto> = emptyList(),
-    onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?) -> Unit,
+    onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?, nuevosBizums: Set<Long>) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
-    var descripcionTexto by remember { mutableStateOf(gasto.descripcion ?: "") }
+    var categoriaSeleccionada by remember(gasto) { mutableStateOf(gasto.categoria) }
+    var descripcionTexto by remember(gasto) { mutableStateOf(gasto.descripcion ?: "") }
     var showEnlazarBizumsDialog by remember { mutableStateOf(false) }
-    var bizumsEnlazadosIds by remember { mutableStateOf(emptySet<Long>()) }
+    var bizumsEnlazadosIds by remember(gasto) { mutableStateOf(gasto.bizumsEnlazados.toSet()) }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
 
@@ -2649,7 +2679,7 @@ fun ModificarCategoriaDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onGuardar(categoriaSeleccionada, descripcionTexto.trim().ifEmpty { null }) },
+                onClick = { onGuardar(categoriaSeleccionada, descripcionTexto.trim().ifEmpty { null }, bizumsEnlazadosIds) },
                 enabled = categoriaSeleccionada.isNotBlank()
             ) {
                 Text("Guardar")

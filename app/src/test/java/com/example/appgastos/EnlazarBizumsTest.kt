@@ -177,4 +177,19 @@ class EnlazarBizumsTest {
         val totalSuma = listaSeleccionados.sumOf { it.monto }
         assertEquals(35.0, totalSuma, 0.001)
     }
+
+    @Test
+    fun testGastoBizumsEnlazadosModelo() {
+        val gastoSinBizums = Gasto(concepto = "Gasolina", monto = 50.0, categoria = "Transporte")
+        assertTrue(gastoSinBizums.bizumsEnlazados.isEmpty())
+
+        val gastoConBizums = Gasto(
+            concepto = "Cena compartida",
+            monto = 80.0,
+            categoria = "Restaurante",
+            bizumsEnlazados = listOf(10L, 11L, 12L)
+        )
+        assertEquals(3, gastoConBizums.bizumsEnlazados.size)
+        assertEquals(listOf(10L, 11L, 12L), gastoConBizums.bizumsEnlazados)
+    }
 }

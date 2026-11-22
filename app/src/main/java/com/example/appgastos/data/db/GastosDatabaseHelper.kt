@@ -11,7 +11,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
 
     companion object {
         private const val DATABASE_NAME = "gastos.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
 
         const val TABLE_GASTOS = "gastos"
         const val COLUMN_ID = "id"
@@ -26,6 +26,11 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         const val COLUMN_DESC_ID = "id"
         const val COLUMN_DESC_GASTO_ID = "gasto_id"
         const val COLUMN_DESC_TEXTO = "descripcion"
+
+        const val TABLE_BIZUMS_ENLAZADOS = "gastos_bizums_enlazados"
+        const val COLUMN_ENLACE_ID = "id"
+        const val COLUMN_ENLACE_GASTO_ID = "gasto_id"
+        const val COLUMN_ENLACE_BIZUM_ID = "bizum_id"
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -56,6 +61,18 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
             )
         """.trimIndent()
         db.execSQL(createDescripcionesTable)
+
+        val createBizumsEnlazadosTable = """
+            CREATE TABLE $TABLE_BIZUMS_ENLAZADOS (
+                $COLUMN_ENLACE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $COLUMN_ENLACE_GASTO_ID INTEGER NOT NULL,
+                $COLUMN_ENLACE_BIZUM_ID INTEGER NOT NULL,
+                UNIQUE($COLUMN_ENLACE_GASTO_ID, $COLUMN_ENLACE_BIZUM_ID),
+                FOREIGN KEY ($COLUMN_ENLACE_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE,
+                FOREIGN KEY ($COLUMN_ENLACE_BIZUM_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+            )
+        """.trimIndent()
+        db.execSQL(createBizumsEnlazadosTable)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -77,6 +94,20 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                         $COLUMN_DESC_GASTO_ID INTEGER UNIQUE NOT NULL,
                         $COLUMN_DESC_TEXTO TEXT NOT NULL,
                         FOREIGN KEY ($COLUMN_DESC_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 6) {
+            try {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS $TABLE_BIZUMS_ENLAZADOS (
+                        $COLUMN_ENLACE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                        $COLUMN_ENLACE_GASTO_ID INTEGER NOT NULL,
+                        $COLUMN_ENLACE_BIZUM_ID INTEGER NOT NULL,
+                        UNIQUE($COLUMN_ENLACE_GASTO_ID, $COLUMN_ENLACE_BIZUM_ID),
+                        FOREIGN KEY ($COLUMN_ENLACE_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE,
+                        FOREIGN KEY ($COLUMN_ENLACE_BIZUM_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
                     )
                 """.trimIndent())
             } catch (_: Exception) {}
@@ -149,6 +180,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
     fun getAllGastos(): List<Gasto> {
         val list = mutableListOf<Gasto>()
         val db = readableDatabase
+        val bizumsMap = getAllBizumsEnlazadosMap()
         val query = """
             SELECT 
                 g.$COLUMN_ID,
@@ -194,20 +226,22 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 val descIdx = it.getColumnIndex(COLUMN_DESC_TEXTO)
 
                 do {
+                    val idVal = it.getLong(idIdx)
                     val tipoStr = if (tipoIdx != -1 && !it.isNull(tipoIdx)) it.getString(tipoIdx) else "GASTO"
                     val tipo = if (tipoStr == "INGRESO") TipoTransaccion.INGRESO else TipoTransaccion.GASTO
                     val desc = if (descIdx != -1 && !it.isNull(descIdx)) it.getString(descIdx) else null
 
                     list.add(
                         Gasto(
-                            id = it.getLong(idIdx),
+                            id = idVal,
                             concepto = it.getString(conceptoIdx),
                             monto = it.getDouble(montoIdx),
                             categoria = it.getString(categoriaIdx),
                             fecha = it.getLong(fechaIdx),
                             iban = if (ibanIdx != -1 && !it.isNull(ibanIdx)) it.getString(ibanIdx) else null,
                             tipo = tipo,
-                            descripcion = desc
+                            descripcion = desc,
+                            bizumsEnlazados = bizumsMap[idVal] ?: emptyList()
                         )
                     )
                 } while (it.moveToNext())
@@ -296,14 +330,104 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         return updatedCount
     }
 
+    private fun ensureBizumsEnlazadosTableExists(db: SQLiteDatabase) {
+        try {
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS $TABLE_BIZUMS_ENLAZADOS (
+                    $COLUMN_ENLACE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                    $COLUMN_ENLACE_GASTO_ID INTEGER NOT NULL,
+                    $COLUMN_ENLACE_BIZUM_ID INTEGER NOT NULL,
+                    UNIQUE($COLUMN_ENLACE_GASTO_ID, $COLUMN_ENLACE_BIZUM_ID),
+                    FOREIGN KEY ($COLUMN_ENLACE_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE,
+                    FOREIGN KEY ($COLUMN_ENLACE_BIZUM_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+                )
+            """.trimIndent())
+        } catch (_: Exception) {}
+    }
+
+    fun setBizumsEnlazados(gastoId: Long, bizumIds: Set<Long>) {
+        val db = writableDatabase
+        ensureBizumsEnlazadosTableExists(db)
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_BIZUMS_ENLAZADOS, "$COLUMN_ENLACE_GASTO_ID = ?", arrayOf(gastoId.toString()))
+            for (bizumId in bizumIds) {
+                val cv = ContentValues().apply {
+                    put(COLUMN_ENLACE_GASTO_ID, gastoId)
+                    put(COLUMN_ENLACE_BIZUM_ID, bizumId)
+                }
+                db.insertWithOnConflict(TABLE_BIZUMS_ENLAZADOS, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getBizumsEnlazados(gastoId: Long): List<Long> {
+        val db = readableDatabase
+        ensureBizumsEnlazadosTableExists(db)
+        val list = mutableListOf<Long>()
+        try {
+            val cursor = db.query(
+                TABLE_BIZUMS_ENLAZADOS,
+                arrayOf(COLUMN_ENLACE_BIZUM_ID),
+                "$COLUMN_ENLACE_GASTO_ID = ?",
+                arrayOf(gastoId.toString()),
+                null,
+                null,
+                null
+            )
+            cursor.use {
+                if (it.moveToFirst()) {
+                    do {
+                        list.add(it.getLong(0))
+                    } while (it.moveToNext())
+                }
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun getAllBizumsEnlazadosMap(): Map<Long, List<Long>> {
+        val db = readableDatabase
+        ensureBizumsEnlazadosTableExists(db)
+        val map = mutableMapOf<Long, MutableList<Long>>()
+        try {
+            val cursor = db.query(
+                TABLE_BIZUMS_ENLAZADOS,
+                arrayOf(COLUMN_ENLACE_GASTO_ID, COLUMN_ENLACE_BIZUM_ID),
+                null,
+                null,
+                null,
+                null,
+                null
+            )
+            cursor.use {
+                if (it.moveToFirst()) {
+                    do {
+                        val gId = it.getLong(0)
+                        val bId = it.getLong(1)
+                        map.getOrPut(gId) { mutableListOf() }.add(bId)
+                    } while (it.moveToNext())
+                }
+            }
+        } catch (_: Exception) {}
+        return map
+    }
+
     fun deleteGasto(id: Long): Int {
         val db = writableDatabase
+        ensureBizumsEnlazadosTableExists(db)
+        db.delete(TABLE_BIZUMS_ENLAZADOS, "$COLUMN_ENLACE_GASTO_ID = ? OR $COLUMN_ENLACE_BIZUM_ID = ?", arrayOf(id.toString(), id.toString()))
         db.delete(TABLE_DESCRIPCIONES, "$COLUMN_DESC_GASTO_ID = ?", arrayOf(id.toString()))
         return db.delete(TABLE_GASTOS, "$COLUMN_ID = ?", arrayOf(id.toString()))
     }
 
     fun deleteAllGastos(): Int {
         val db = writableDatabase
+        ensureBizumsEnlazadosTableExists(db)
+        db.delete(TABLE_BIZUMS_ENLAZADOS, null, null)
         db.delete(TABLE_DESCRIPCIONES, null, null)
         return db.delete(TABLE_GASTOS, null, null)
     }

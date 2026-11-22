@@ -30,7 +30,8 @@ data class Gasto(
     val fecha: Long = System.currentTimeMillis(),
     val iban: String? = null,
     val tipo: TipoTransaccion = TipoTransaccion.GASTO,
-    val descripcion: String? = null
+    val descripcion: String? = null,
+    val bizumsEnlazados: List<Long> = emptyList()
 ) {
     val esIngreso: Boolean get() = tipo == TipoTransaccion.INGRESO
 

@@ -178,7 +178,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
             TopAppBar(
                 title = {
                     Text(
-                        text = "App Gastos e Ingresos",
+                        text = "App Gastos",
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary
                     )

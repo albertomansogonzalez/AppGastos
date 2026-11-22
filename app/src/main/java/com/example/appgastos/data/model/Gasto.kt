@@ -1,6 +1,7 @@
 package com.example.appgastos.data.model
 
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -155,6 +156,58 @@ data class Gasto(
             return movimientos.filterIndexed { index, gasto ->
                 !gasto.esIngreso && !gasto.esAhorro && index !in gastosCancelados
             }
+        }
+
+        /**
+         * Busca los ingresos de tipo Bizum que se encuentren en un rango de ±30 días
+         * (antes o después) con respecto a la fecha del movimiento especificado.
+         */
+        fun buscarBizumsEnRango(
+            movimiento: Gasto,
+            movimientos: List<Gasto>,
+            diasRango: Int = 30
+        ): List<Gasto> {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = movimiento.fecha
+            cal.add(Calendar.DAY_OF_YEAR, -diasRango)
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val fechaDesde = cal.timeInMillis
+
+            cal.timeInMillis = movimiento.fecha
+            cal.add(Calendar.DAY_OF_YEAR, diasRango)
+            cal.set(Calendar.HOUR_OF_DAY, 23)
+            cal.set(Calendar.MINUTE, 59)
+            cal.set(Calendar.SECOND, 59)
+            cal.set(Calendar.MILLISECOND, 999)
+            val fechaHasta = cal.timeInMillis
+
+            return movimientos.filter { item ->
+                item.id != movimiento.id &&
+                item.esIngreso &&
+                (item.categoria.equals("Bizum", ignoreCase = true) ||
+                 item.concepto.contains("bizum", ignoreCase = true) ||
+                 (item.descripcion ?: "").contains("bizum", ignoreCase = true)) &&
+                item.fecha in fechaDesde..fechaHasta
+            }.sortedByDescending { it.fecha }
+        }
+
+        /**
+         * Calcula la diferencia en días naturales entre dos fechas (fechaRef y fechaTarget).
+         * Positivo si fechaTarget es posterior a fechaRef, negativo si es anterior, 0 si es el mismo día.
+         */
+        fun calcularDiferenciaDias(fechaRef: Long, fechaTarget: Long): Int {
+            val calRef = Calendar.getInstance().apply {
+                timeInMillis = fechaRef
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val calTarget = Calendar.getInstance().apply {
+                timeInMillis = fechaTarget
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            return ((calTarget.timeInMillis - calRef.timeInMillis) / (24L * 60L * 60L * 1000L)).toInt()
         }
     }
 }

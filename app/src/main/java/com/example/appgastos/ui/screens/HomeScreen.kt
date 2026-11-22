@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
@@ -85,6 +86,7 @@ import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.viewmodel.GastosViewModel
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -777,6 +779,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
         ModificarCategoriaDialog(
             gasto = gastoAModificar,
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
+            todosLosMovimientos = gastos,
             onGuardar = { nuevaCategoria, nuevaDescripcion ->
                 viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion)
                 gastoParaModificarCategoria = null
@@ -2406,14 +2409,28 @@ fun ConfiguracionCategoriasDialog(
 fun ModificarCategoriaDialog(
     gasto: Gasto,
     categorias: List<String>,
+    todosLosMovimientos: List<Gasto> = emptyList(),
     onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
     var descripcionTexto by remember { mutableStateOf(gasto.descripcion ?: "") }
+    var showEnlazarBizumsDialog by remember { mutableStateOf(false) }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+
+    val bizumsEnRango = remember(gasto, todosLosMovimientos) {
+        Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+    }
+
+    if (showEnlazarBizumsDialog) {
+        EnlazarBizumsDialog(
+            gasto = gasto,
+            todosLosMovimientos = todosLosMovimientos,
+            onDismiss = { showEnlazarBizumsDialog = false }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2503,6 +2520,43 @@ fun ModificarCategoriaDialog(
                     }
                 }
 
+                // Opción para Enlazar Bizums
+                OutlinedButton(
+                    onClick = { showEnlazarBizumsDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Enlazar bizums",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    if (bizumsEnRango.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "${bizumsEnRango.size}",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
                 // Campo para editar o añadir descripción
                 OutlinedTextField(
                     value = descripcionTexto,
@@ -2569,6 +2623,288 @@ fun ModificarCategoriaDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
+            }
+        }
+    )
+}
+
+/**
+ * Diálogo para visualizar los ingresos de tipo Bizum encontrados en un rango de ±30 días respecto al movimiento seleccionado.
+ */
+@Composable
+fun EnlazarBizumsDialog(
+    gasto: Gasto,
+    todosLosMovimientos: List<Gasto>,
+    onDismiss: () -> Unit
+) {
+    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+
+    val (fechaDesde, fechaHasta) = remember(gasto.fecha) {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = gasto.fecha
+        cal.add(Calendar.DAY_OF_YEAR, -30)
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val desde = cal.timeInMillis
+
+        cal.timeInMillis = gasto.fecha
+        cal.add(Calendar.DAY_OF_YEAR, 30)
+        cal.set(Calendar.HOUR_OF_DAY, 23)
+        cal.set(Calendar.MINUTE, 59)
+        cal.set(Calendar.SECOND, 59)
+        cal.set(Calendar.MILLISECOND, 999)
+        val hasta = cal.timeInMillis
+
+        desde to hasta
+    }
+
+    val bizumsEncontrados = remember(gasto, todosLosMovimientos) {
+        Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+    }
+
+    var bizumSeleccionadoId by remember { mutableStateOf<Long?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Enlazar Bizums",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = if (bizumsEncontrados.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = "${bizumsEncontrados.size}",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (bizumsEncontrados.isNotEmpty()) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Ficha del movimiento seleccionado y rango de fechas
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Movimiento seleccionado:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = gasto.concepto,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (gasto.esIngreso) Color(0xFF047857) else MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Text(
+                            text = "Fecha: ${dateFormat.format(Date(gasto.fecha))}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Text(
+                            text = "Rango ±30 días: ${dateFormat.format(Date(fechaDesde))} — ${dateFormat.format(Date(fechaHasta))}",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                if (bizumsEncontrados.isEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = "Sin Bizums en este rango",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "No se encontraron ingresos Bizum en el rango de ±30 días respecto a la fecha del movimiento.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.outline,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Ingresos Bizum encontrados (${bizumsEncontrados.size}):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    bizumsEncontrados.forEach { bizum ->
+                        val diffDias = Gasto.calcularDiferenciaDias(gasto.fecha, bizum.fecha)
+                        val badgeTexto = when {
+                            diffDias == 0 -> "Mismo día"
+                            diffDias > 0 -> "+$diffDias ${if (diffDias == 1) "día" else "días"}"
+                            else -> "$diffDias ${if (diffDias == -1) "día" else "días"}"
+                        }
+                        val isSelected = bizumSeleccionadoId == bizum.id
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    bizumSeleccionadoId = if (isSelected) null else bizum.id
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 0.8.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "Seleccionado",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = bizum.concepto,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "+" + currencyFormat.format(bizum.monto),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = Color(0xFF047857)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = dateFormat.format(Date(bizum.fecha)),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (diffDias == 0) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                    ) {
+                                        Text(
+                                            text = badgeTexto,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (diffDias == 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                                if (!bizum.descripcion.isNullOrBlank()) {
+                                    Text(
+                                        text = "Nota: ${bizum.descripcion}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Cerrar")
             }
         }
     )

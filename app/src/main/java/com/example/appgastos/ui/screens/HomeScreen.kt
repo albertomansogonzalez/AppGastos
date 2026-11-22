@@ -114,7 +114,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val gastosFiltrados = remember(gastosDelMes, filtroTipo) {
         when (filtroTipo) {
             "INGRESOS" -> gastosDelMes.filter { it.esIngreso }
-            "GASTOS" -> gastosDelMes.filter { !it.esIngreso }
+            "GASTOS" -> gastosDelMes.filter { !it.esIngreso && !it.esAhorro }
             "NOMINAS" -> gastosDelMes.filter { it.esNomina }
             "AHORRO" -> gastosDelMes.filter { it.esAhorro }
             else -> gastosDelMes
@@ -314,7 +314,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
             // Filtros rápidos por Tipo (Todos / Ingresos / Gastos / Nóminas / Ahorro)
             if (gastosDelMes.isNotEmpty()) {
                 val numIngresos = remember(gastosDelMes) { gastosDelMes.count { it.esIngreso } }
-                val numGastos = remember(gastosDelMes) { gastosDelMes.count { !it.esIngreso } }
+                val numGastos = remember(gastosDelMes) { gastosDelMes.count { !it.esIngreso && !it.esAhorro } }
                 val numNominas = remember(gastosDelMes) { gastosDelMes.count { it.esNomina } }
                 val numAhorro = remember(gastosDelMes) { gastosDelMes.count { it.esAhorro } }
 

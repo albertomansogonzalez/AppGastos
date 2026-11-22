@@ -55,4 +55,18 @@ class CategoriaAhorroTest {
         assertEquals(2, soloAhorro.size)
         assertEquals(175.0, soloAhorro.sumOf { it.monto }, 0.001)
     }
+
+    @Test
+    fun testFiltroGastosExcluyeAhorros() {
+        val lista = listOf(
+            Gasto(concepto = "Ahorro mensual", monto = 100.0, categoria = "Ahorro", tipo = TipoTransaccion.GASTO),
+            Gasto(concepto = "Gasolina", monto = 50.0, categoria = "Transporte", tipo = TipoTransaccion.GASTO),
+            Gasto(concepto = "Restaurante", monto = 40.0, categoria = "Alimentación", tipo = TipoTransaccion.GASTO),
+            Gasto(concepto = "Bizum recibido", monto = 30.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        )
+
+        val soloGastosSinAhorro = lista.filter { !it.esIngreso && !it.esAhorro }
+        assertEquals(2, soloGastosSinAhorro.size)
+        assertEquals(90.0, soloGastosSinAhorro.sumOf { it.monto }, 0.001)
+    }
 }

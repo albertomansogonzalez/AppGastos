@@ -942,20 +942,19 @@ private fun MetricaResumenItem(
 }
 
 fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {
-    if (esIngreso && categoria.lowercase() != "ahorro") return Color(0xFF047857)
-    return when (categoria.lowercase()) {
-        "ahorro" -> Color(0xFF0D9488) // Teal / Verde azulado característico de Ahorro
-        "alimentación", "comida" -> Color(0xFF10B981)
-        "transporte" -> Color(0xFF0284C7)
-        "gasolina", "combustible" -> Color(0xFFEA580C)
-        "restaurante", "bar" -> Color(0xFFE11D48)
-        "ocio" -> Color(0xFF8B5CF6)
-        "hogar" -> Color(0xFFF59E0B)
-        "internet", "fibra", "wifi" -> Color(0xFF2563EB)
-        "regalo" -> Color(0xFFEC4899)
-        "donaciones", "donación" -> Color(0xFF14B8A6)
-        else -> Color(0xFF6B7280)
-    }
+    val cat = categoria.lowercase()
+    if (cat.contains("ahorro") || cat.contains("hucha")) return Color(0xFF0D9488) // Teal / Verde azulado característico de Ahorro
+    if (cat.contains("gasolin") || cat.contains("combustible") || cat.contains("diesel") || cat.contains("gasoil")) return Color(0xFFEA580C)
+    if (cat.contains("restauran") || cat.contains("bar") || cat.contains("cafeter") || cat.contains("cenas") || cat.contains("comidas fuera")) return Color(0xFFE11D48)
+    if (cat.contains("internet") || cat.contains("fibra") || cat.contains("wifi")) return Color(0xFF2563EB)
+    if (cat.contains("regalo")) return Color(0xFFEC4899)
+    if (cat.contains("donacion") || cat.contains("donación") || cat.contains("donativo") || cat.contains("ong")) return Color(0xFF14B8A6)
+    if (cat.contains("aliment") || cat.contains("comida") || cat.contains("supermerc")) return Color(0xFF10B981)
+    if (cat.contains("transporte")) return Color(0xFF0284C7)
+    if (cat.contains("ocio")) return Color(0xFF8B5CF6)
+    if (cat.contains("hogar")) return Color(0xFFF59E0B)
+    if (esIngreso) return Color(0xFF047857)
+    return Color(0xFF6B7280)
 }
 
 @Composable
@@ -1407,6 +1406,7 @@ fun GastoItemCard(
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val icono = iconoCategoria(gasto.categoria, gasto.esIngreso)
+    val colorCat = colorCategoria(gasto.categoria, gasto.esIngreso)
 
     Card(
         onClick = onClick,
@@ -1433,23 +1433,13 @@ fun GastoItemCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            when {
-                                gasto.esAhorro -> Color(0xFF0D9488).copy(alpha = 0.15f)
-                                gasto.esIngreso -> Color(0xFFD1FAE5)
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                            }
-                        ),
+                        .background(colorCat.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icono,
                         contentDescription = gasto.categoria,
-                        tint = when {
-                            gasto.esAhorro -> Color(0xFF0D9488)
-                            gasto.esIngreso -> Color(0xFF047857)
-                            else -> MaterialTheme.colorScheme.primary
-                        },
+                        tint = colorCat,
                         modifier = Modifier.size(18.dp)
                     )
                 }

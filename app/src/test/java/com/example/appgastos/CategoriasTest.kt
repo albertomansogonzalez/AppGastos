@@ -1,6 +1,7 @@
 package com.example.appgastos
 
 import com.example.appgastos.data.csv.CsvValidator
+import com.example.appgastos.ui.screens.colorCategoria
 import com.example.appgastos.ui.screens.iconoCategoria
 import com.example.appgastos.ui.viewmodel.GastosViewModel
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,5 +38,17 @@ class CategoriasTest {
         assertEquals(Icons.Default.VolunteerActivism, iconoCategoria("ONG"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Restaurante"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Bar"))
+    }
+
+    @Test
+    fun testColoresCategorias() {
+        assertEquals(Color(0xFFEA580C), colorCategoria("Gasolina"))
+        assertEquals(Color(0xFFE11D48), colorCategoria("Restaurante"))
+        assertEquals(Color(0xFF2563EB), colorCategoria("Internet"))
+        assertEquals(Color(0xFFEC4899), colorCategoria("Regalo"))
+        assertEquals(Color(0xFF14B8A6), colorCategoria("Donaciones"))
+        assertEquals(Color(0xFF0D9488), colorCategoria("Ahorro"))
+        assertEquals(Color(0xFF10B981), colorCategoria("Alimentación"))
+        assertEquals(Color(0xFF0284C7), colorCategoria("Transporte"))
     }
 }

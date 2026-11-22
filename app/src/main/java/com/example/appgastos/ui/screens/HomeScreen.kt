@@ -29,11 +29,13 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
@@ -71,7 +74,7 @@ import java.util.Date
 import java.util.Locale
 
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Ocio", "Hogar", "Ahorro", "Otros")
-val categoriasIngreso = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
+val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
 
 // Tipos MIME exclusivos para ficheros CSV
 val csvMimeTypes = arrayOf(
@@ -90,6 +93,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val totalNominas by viewModel.totalNominas.collectAsState()
     val cantidadNominas by viewModel.cantidadNominas.collectAsState()
     val resumenPorMeses by viewModel.resumenPorMeses.collectAsState()
+    val categoriasGasto by viewModel.categoriasGasto.collectAsState()
+    val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
 
     val validationResult by viewModel.validationResult.collectAsState()
     val isValidating by viewModel.isValidating.collectAsState()
@@ -98,6 +103,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
+    var showConfigCategoriasDialog by remember { mutableStateOf(false) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
 
@@ -177,6 +183,17 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     )
                 },
                 actions = {
+                    // Botón de configuración de categorías
+                    IconButton(
+                        onClick = { showConfigCategoriasDialog = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Configurar categorías",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+
                     // Botón para vaciar / reiniciar base de datos si hay datos antiguos
                     if (gastos.isNotEmpty()) {
                         IconButton(
@@ -536,11 +553,21 @@ fun HomeScreen(viewModel: GastosViewModel) {
     // Diálogo para nuevo movimiento manual (Gasto o Ingreso)
     if (showDialog) {
         NuevoGastoDialog(
+            categoriasGasto = categoriasGasto,
+            categoriasIngreso = categoriasIngreso,
             onDismiss = { showDialog = false },
             onGuardar = { concepto, monto, categoria, tipo ->
                 viewModel.agregarGasto(concepto, monto, categoria, tipo)
                 showDialog = false
             }
+        )
+    }
+
+    // Diálogo de configuración de categorías
+    if (showConfigCategoriasDialog) {
+        ConfiguracionCategoriasDialog(
+            viewModel = viewModel,
+            onDismiss = { showConfigCategoriasDialog = false }
         )
     }
 }
@@ -1442,19 +1469,23 @@ fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
 
 @Composable
 fun NuevoGastoDialog(
+    categoriasGasto: List<String> = categoriasDisponibles,
+    categoriasIngreso: List<String> = categoriasIngresoDefault,
     onDismiss: () -> Unit,
     onGuardar: (concepto: String, monto: Double, categoria: String, tipo: TipoTransaccion) -> Unit
 ) {
     var concepto by remember { mutableStateOf("") }
     var montoTexto by remember { mutableStateOf("") }
     var esIngresoSeleccionado by remember { mutableStateOf(false) }
-    var categoriaSeleccionada by remember { mutableStateOf(categoriasDisponibles.first()) }
+
+    val categoriasActuales = if (esIngresoSeleccionado) categoriasIngreso else categoriasGasto
+    var categoriaSeleccionada by remember { mutableStateOf(categoriasActuales.firstOrNull() ?: "Otros") }
     var errorTexto by remember { mutableStateOf<String?>(null) }
 
-    val categoriasActuales = if (esIngresoSeleccionado) categoriasIngreso else categoriasDisponibles
-
-    LaunchedEffect(esIngresoSeleccionado) {
-        categoriaSeleccionada = categoriasActuales.first()
+    LaunchedEffect(esIngresoSeleccionado, categoriasActuales) {
+        if (categoriaSeleccionada !in categoriasActuales) {
+            categoriaSeleccionada = categoriasActuales.firstOrNull() ?: "Otros"
+        }
     }
 
     AlertDialog(
@@ -1559,6 +1590,321 @@ fun NuevoGastoDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
+            }
+        }
+    )
+}
+
+/**
+ * Diálogo de configuración para visualizar y modificar las categorías de gastos e ingresos
+ */
+@Composable
+fun ConfiguracionCategoriasDialog(
+    viewModel: GastosViewModel,
+    onDismiss: () -> Unit
+) {
+    val categoriasGasto by viewModel.categoriasGasto.collectAsState()
+    val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    var pestanaSeleccionada by remember { mutableStateOf(0) } // 0 = Gastos, 1 = Ingresos
+    var nuevoNombre by remember { mutableStateOf("") }
+    var categoriaEnEdicion by remember { mutableStateOf<String?>(null) }
+    var textoEdicion by remember { mutableStateOf("") }
+    var mensajeError by remember { mutableStateOf<String?>(null) }
+
+    val esGasto = pestanaSeleccionada == 0
+    val listaActual = if (esGasto) categoriasGasto else categoriasIngreso
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = "Configuración de Categorías",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Selector de pestañas: Gastos vs Ingresos
+                TabRow(selectedTabIndex = pestanaSeleccionada) {
+                    Tab(
+                        selected = pestanaSeleccionada == 0,
+                        onClick = {
+                            pestanaSeleccionada = 0
+                            categoriaEnEdicion = null
+                            mensajeError = null
+                        },
+                        text = { Text("Gastos (${categoriasGasto.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.TrendingDown,
+                                contentDescription = null,
+                                tint = if (pestanaSeleccionada == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = pestanaSeleccionada == 1,
+                        onClick = {
+                            pestanaSeleccionada = 1
+                            categoriaEnEdicion = null
+                            mensajeError = null
+                        },
+                        text = { Text("Ingresos (${categoriasIngreso.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                                contentDescription = null,
+                                tint = if (pestanaSeleccionada == 1) Color(0xFF047857) else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                }
+
+                // Sección para añadir nueva categoría
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = nuevoNombre,
+                        onValueChange = {
+                            nuevoNombre = it
+                            mensajeError = null
+                        },
+                        label = { Text("Nueva categoría", fontSize = 12.sp) },
+                        placeholder = { Text(if (esGasto) "Ej: Mascotas" else "Ej: Inversión", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            if (nuevoNombre.isBlank()) {
+                                mensajeError = "El nombre no puede estar vacío"
+                                return@IconButton
+                            }
+                            val agregada = if (esGasto) {
+                                viewModel.agregarCategoriaGasto(nuevoNombre)
+                            } else {
+                                viewModel.agregarCategoriaIngreso(nuevoNombre)
+                            }
+                            if (agregada) {
+                                nuevoNombre = ""
+                                mensajeError = null
+                            } else {
+                                mensajeError = "Esta categoría ya existe"
+                            }
+                        },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Añadir categoría",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+
+                if (mensajeError != null) {
+                    Text(
+                        text = mensajeError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Text(
+                    text = "Categorías activas (${listaActual.size}):",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Lista de categorías con opciones de visualizar, editar y eliminar
+                listaActual.forEach { cat ->
+                    val isEditingThis = categoriaEnEdicion == cat
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        if (isEditingThis) {
+                            // Modo edición
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = textoEdicion,
+                                    onValueChange = { textoEdicion = it },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val exito = if (esGasto) {
+                                            viewModel.modificarCategoriaGasto(cat, textoEdicion)
+                                        } else {
+                                            viewModel.modificarCategoriaIngreso(cat, textoEdicion)
+                                        }
+                                        if (exito) {
+                                            categoriaEnEdicion = null
+                                            textoEdicion = ""
+                                            mensajeError = null
+                                        } else {
+                                            mensajeError = "Nombre no válido o duplicado"
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Guardar",
+                                        tint = Color(0xFF047857),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        categoriaEnEdicion = null
+                                        textoEdicion = ""
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cancelar",
+                                        tint = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            // Modo visualización
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(colorCategoria(cat, !esGasto).copy(alpha = 0.15f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = iconoCategoria(cat, !esGasto),
+                                            contentDescription = null,
+                                            tint = colorCategoria(cat, !esGasto),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    // Botón Modificar / Editar
+                                    IconButton(
+                                        onClick = {
+                                            categoriaEnEdicion = cat
+                                            textoEdicion = cat
+                                            mensajeError = null
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Modificar $cat",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+
+                                    // Botón Eliminar
+                                    IconButton(
+                                        onClick = {
+                                            if (esGasto) {
+                                                viewModel.eliminarCategoriaGasto(cat)
+                                            } else {
+                                                viewModel.eliminarCategoriaIngreso(cat)
+                                            }
+                                        },
+                                        enabled = listaActual.size > 1,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Eliminar $cat",
+                                            tint = if (listaActual.size > 1) MaterialTheme.colorScheme.error.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TextButton(
+                    onClick = {
+                        viewModel.restaurarCategoriasPorDefecto()
+                        categoriaEnEdicion = null
+                        mensajeError = null
+                    },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Restablecer categorías predeterminadas", fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Cerrar")
             }
         }
     )

@@ -1,6 +1,7 @@
 package com.example.appgastos.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,106 @@ import kotlinx.coroutines.launch
 class GastosViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dbHelper = GastosDatabaseHelper(application)
+    private val prefs = application.getSharedPreferences("app_gastos_prefs", Context.MODE_PRIVATE)
+
+    companion object {
+        val DEFAULT_CATEGORIAS_GASTO = listOf("Alimentación", "Transporte", "Ocio", "Hogar", "Ahorro", "Otros")
+        val DEFAULT_CATEGORIAS_INGRESO = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
+        private const val KEY_CATEGORIAS_GASTO = "pref_categorias_gasto"
+        private const val KEY_CATEGORIAS_INGRESO = "pref_categorias_ingreso"
+        private const val DELIMITER = ";;"
+    }
+
+    private val _categoriasGasto = MutableStateFlow<List<String>>(cargarCategoriasGasto())
+    val categoriasGasto: StateFlow<List<String>> = _categoriasGasto.asStateFlow()
+
+    private val _categoriasIngreso = MutableStateFlow<List<String>>(cargarCategoriasIngreso())
+    val categoriasIngreso: StateFlow<List<String>> = _categoriasIngreso.asStateFlow()
+
+    private fun cargarCategoriasGasto(): List<String> {
+        val raw = prefs.getString(KEY_CATEGORIAS_GASTO, null) ?: return DEFAULT_CATEGORIAS_GASTO
+        val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (list.isNotEmpty()) list else DEFAULT_CATEGORIAS_GASTO
+    }
+
+    private fun cargarCategoriasIngreso(): List<String> {
+        val raw = prefs.getString(KEY_CATEGORIAS_INGRESO, null) ?: return DEFAULT_CATEGORIAS_INGRESO
+        val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (list.isNotEmpty()) list else DEFAULT_CATEGORIAS_INGRESO
+    }
+
+    private fun guardarCategoriasGasto(list: List<String>) {
+        prefs.edit().putString(KEY_CATEGORIAS_GASTO, list.joinToString(DELIMITER)).apply()
+        _categoriasGasto.value = list
+    }
+
+    private fun guardarCategoriasIngreso(list: List<String>) {
+        prefs.edit().putString(KEY_CATEGORIAS_INGRESO, list.joinToString(DELIMITER)).apply()
+        _categoriasIngreso.value = list
+    }
+
+    fun agregarCategoriaGasto(nombre: String): Boolean {
+        val clean = nombre.trim()
+        if (clean.isEmpty() || _categoriasGasto.value.any { it.equals(clean, ignoreCase = true) }) return false
+        guardarCategoriasGasto(_categoriasGasto.value + clean)
+        return true
+    }
+
+    fun agregarCategoriaIngreso(nombre: String): Boolean {
+        val clean = nombre.trim()
+        if (clean.isEmpty() || _categoriasIngreso.value.any { it.equals(clean, ignoreCase = true) }) return false
+        guardarCategoriasIngreso(_categoriasIngreso.value + clean)
+        return true
+    }
+
+    fun modificarCategoriaGasto(antigua: String, nueva: String): Boolean {
+        val clean = nueva.trim()
+        if (clean.isEmpty() || clean.equals(antigua, ignoreCase = true)) return false
+        val index = _categoriasGasto.value.indexOfFirst { it.equals(antigua, ignoreCase = true) }
+        if (index == -1) return false
+        val updated = _categoriasGasto.value.toMutableList()
+        updated[index] = clean
+        guardarCategoriasGasto(updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.renameCategoria(antigua, clean)
+            cargarGastos()
+        }
+        return true
+    }
+
+    fun modificarCategoriaIngreso(antigua: String, nueva: String): Boolean {
+        val clean = nueva.trim()
+        if (clean.isEmpty() || clean.equals(antigua, ignoreCase = true)) return false
+        val index = _categoriasIngreso.value.indexOfFirst { it.equals(antigua, ignoreCase = true) }
+        if (index == -1) return false
+        val updated = _categoriasIngreso.value.toMutableList()
+        updated[index] = clean
+        guardarCategoriasIngreso(updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.renameCategoria(antigua, clean)
+            cargarGastos()
+        }
+        return true
+    }
+
+    fun eliminarCategoriaGasto(categoria: String): Boolean {
+        if (_categoriasGasto.value.size <= 1) return false
+        val updated = _categoriasGasto.value.filterNot { it.equals(categoria, ignoreCase = true) }
+        guardarCategoriasGasto(updated)
+        return true
+    }
+
+    fun eliminarCategoriaIngreso(categoria: String): Boolean {
+        if (_categoriasIngreso.value.size <= 1) return false
+        val updated = _categoriasIngreso.value.filterNot { it.equals(categoria, ignoreCase = true) }
+        guardarCategoriasIngreso(updated)
+        return true
+    }
+
+    fun restaurarCategoriasPorDefecto() {
+        guardarCategoriasGasto(DEFAULT_CATEGORIAS_GASTO)
+        guardarCategoriasIngreso(DEFAULT_CATEGORIAS_INGRESO)
+    }
 
     private val _gastos = MutableStateFlow<List<Gasto>>(emptyList())
     val gastos: StateFlow<List<Gasto>> = _gastos.asStateFlow()

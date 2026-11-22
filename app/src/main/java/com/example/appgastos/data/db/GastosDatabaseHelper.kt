@@ -147,6 +147,14 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         return list
     }
 
+    fun renameCategoria(oldName: String, newName: String): Int {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put(COLUMN_CATEGORIA, newName)
+        }
+        return db.update(TABLE_GASTOS, values, "$COLUMN_CATEGORIA = ?", arrayOf(oldName))
+    }
+
     fun deleteGasto(id: Long): Int {
         val db = writableDatabase
         return db.delete(TABLE_GASTOS, "$COLUMN_ID = ?", arrayOf(id.toString()))

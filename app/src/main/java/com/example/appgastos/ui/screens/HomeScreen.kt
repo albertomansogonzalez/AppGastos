@@ -1660,7 +1660,6 @@ fun ConfiguracionCategoriasDialog(
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
     val enmascararActivado by viewModel.enmascarar.collectAsState()
-    val factorEnmascaramiento by viewModel.factorEnmascaramiento.collectAsState()
     var pestanaSeleccionada by remember { mutableStateOf(0) } // 0 = Gastos, 1 = Ingresos
     var nuevoNombre by remember { mutableStateOf("") }
     var categoriaEnEdicion by remember { mutableStateOf<String?>(null) }
@@ -1736,7 +1735,7 @@ fun ConfiguracionCategoriasDialog(
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        text = if (enmascararActivado) "Dividiendo todos los datos entre $factorEnmascaramiento"
+                                        text = if (enmascararActivado) "Activo: datos divididos entre un valor aleatorio (3-12)"
                                                else "Divide todos los datos mostrados entre un valor aleatorio (3-12)",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.outline
@@ -1749,14 +1748,14 @@ fun ConfiguracionCategoriasDialog(
                             )
                         }
 
-                        if (enmascararActivado && factorEnmascaramiento != null) {
+                        if (enmascararActivado) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Factor activo: ÷$factorEnmascaramiento",
+                                    text = "Protección de privacidad activa",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.tertiary

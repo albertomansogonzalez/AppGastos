@@ -2417,6 +2417,7 @@ fun ModificarCategoriaDialog(
     var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
     var descripcionTexto by remember { mutableStateOf(gasto.descripcion ?: "") }
     var showEnlazarBizumsDialog by remember { mutableStateOf(false) }
+    var bizumsEnlazadosIds by remember { mutableStateOf(emptySet<Long>()) }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
 
@@ -2428,6 +2429,11 @@ fun ModificarCategoriaDialog(
         EnlazarBizumsDialog(
             gasto = gasto,
             todosLosMovimientos = todosLosMovimientos,
+            seleccionadosIniciales = bizumsEnlazadosIds,
+            onConfirmar = { seleccionados ->
+                bizumsEnlazadosIds = seleccionados
+                showEnlazarBizumsDialog = false
+            },
             onDismiss = { showEnlazarBizumsDialog = false }
         )
     }
@@ -2536,11 +2542,11 @@ fun ModificarCategoriaDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Enlazar bizums",
+                        text = if (bizumsEnlazadosIds.isNotEmpty()) "Bizums enlazados (${bizumsEnlazadosIds.size})" else "Enlazar bizums",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
-                    if (bizumsEnRango.isNotEmpty()) {
+                    if (bizumsEnRango.isNotEmpty() && bizumsEnlazadosIds.isEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = CircleShape,
@@ -2552,6 +2558,35 @@ fun ModificarCategoriaDialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                if (bizumsEnlazadosIds.isNotEmpty()) {
+                    val totalEnlazados = todosLosMovimientos.filter { it.id in bizumsEnlazadosIds }.sumOf { it.monto }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${bizumsEnlazadosIds.size} ${if (bizumsEnlazadosIds.size == 1) "Bizum enlazado" else "Bizums enlazados"}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "+${currencyFormat.format(totalEnlazados)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
                             )
                         }
                     }
@@ -2629,12 +2664,14 @@ fun ModificarCategoriaDialog(
 }
 
 /**
- * Diálogo para visualizar los ingresos de tipo Bizum encontrados en un rango de ±30 días respecto al movimiento seleccionado.
+ * Diálogo para visualizar y enlazar múltiples ingresos de tipo Bizum encontrados en un rango de ±30 días respecto al movimiento seleccionado.
  */
 @Composable
 fun EnlazarBizumsDialog(
     gasto: Gasto,
     todosLosMovimientos: List<Gasto>,
+    seleccionadosIniciales: Set<Long> = emptySet(),
+    onConfirmar: (Set<Long>) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
@@ -2665,7 +2702,13 @@ fun EnlazarBizumsDialog(
         Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
     }
 
-    var bizumSeleccionadoId by remember { mutableStateOf<Long?>(null) }
+    var bizumsSeleccionadosIds by remember { mutableStateOf(seleccionadosIniciales) }
+    val seleccionadosList = remember(bizumsSeleccionadosIds, bizumsEncontrados) {
+        bizumsEncontrados.filter { it.id in bizumsSeleccionadosIds }
+    }
+    val totalMontoSeleccionado = remember(seleccionadosList) {
+        seleccionadosList.sumOf { it.monto }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2765,6 +2808,37 @@ fun EnlazarBizumsDialog(
                     }
                 }
 
+                // Resumen de selección múltiple
+                if (bizumsSeleccionadosIds.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${bizumsSeleccionadosIds.size} ${if (bizumsSeleccionadosIds.size == 1) "Bizum seleccionado" else "Bizums seleccionados"}:",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "+" + currencyFormat.format(totalMontoSeleccionado),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                        }
+                    }
+                }
+
                 if (bizumsEncontrados.isEmpty()) {
                     Surface(
                         modifier = Modifier
@@ -2799,12 +2873,37 @@ fun EnlazarBizumsDialog(
                         }
                     }
                 } else {
-                    Text(
-                        text = "Ingresos Bizum encontrados (${bizumsEncontrados.size}):",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Ingresos Bizum encontrados (${bizumsEncontrados.size}):",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (bizumsEncontrados.size > 1) {
+                            val todosSeleccionados = bizumsSeleccionadosIds.containsAll(bizumsEncontrados.map { it.id })
+                            TextButton(
+                                onClick = {
+                                    bizumsSeleccionadosIds = if (todosSeleccionados) {
+                                        emptySet()
+                                    } else {
+                                        bizumsEncontrados.map { it.id }.toSet()
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = if (todosSeleccionados) "Deseleccionar todos" else "Seleccionar todos",
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
 
                     bizumsEncontrados.forEach { bizum ->
                         val diffDias = Gasto.calcularDiferenciaDias(gasto.fecha, bizum.fecha)
@@ -2813,13 +2912,17 @@ fun EnlazarBizumsDialog(
                             diffDias > 0 -> "+$diffDias ${if (diffDias == 1) "día" else "días"}"
                             else -> "$diffDias ${if (diffDias == -1) "día" else "días"}"
                         }
-                        val isSelected = bizumSeleccionadoId == bizum.id
+                        val isSelected = bizum.id in bizumsSeleccionadosIds
 
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    bizumSeleccionadoId = if (isSelected) null else bizum.id
+                                    bizumsSeleccionadosIds = if (isSelected) {
+                                        bizumsSeleccionadosIds - bizum.id
+                                    } else {
+                                        bizumsSeleccionadosIds + bizum.id
+                                    }
                                 },
                             shape = RoundedCornerShape(8.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface,
@@ -2840,16 +2943,13 @@ fun EnlazarBizumsDialog(
                                     Row(
                                         modifier = Modifier.weight(1f, fill = false),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Default.CheckCircle,
-                                                contentDescription = "Seleccionado",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                        Checkbox(
+                                            checked = isSelected,
+                                            onCheckedChange = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                         Text(
                                             text = bizum.concepto,
                                             fontWeight = FontWeight.Bold,
@@ -2903,8 +3003,13 @@ fun EnlazarBizumsDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Cerrar")
+            Button(onClick = { onConfirmar(bizumsSeleccionadosIds) }) {
+                Text(if (bizumsSeleccionadosIds.isNotEmpty()) "Aceptar (${bizumsSeleccionadosIds.size})" else "Aceptar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
             }
         }
     )

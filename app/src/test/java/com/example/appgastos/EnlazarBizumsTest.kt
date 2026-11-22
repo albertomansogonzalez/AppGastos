@@ -151,4 +151,30 @@ class EnlazarBizumsTest {
         assertEquals(3, Gasto.calcularDiferenciaDias(hoy, dentroDe3Dias))
         assertEquals(-5, Gasto.calcularDiferenciaDias(hoy, hace5Dias))
     }
+
+    @Test
+    fun testSeleccionMultipleBizumsYSumaTotal() {
+        val gastoRef = Gasto(
+            id = 1,
+            concepto = "Cena de grupo",
+            monto = 60.0,
+            categoria = "Restaurante",
+            fecha = crearFecha(0),
+            tipo = TipoTransaccion.GASTO
+        )
+
+        val bizum1 = Gasto(id = 2, concepto = "Bizum Marta", monto = 15.0, categoria = "Bizum", fecha = crearFecha(1), tipo = TipoTransaccion.INGRESO)
+        val bizum2 = Gasto(id = 3, concepto = "Bizum Carlos", monto = 20.0, categoria = "Bizum", fecha = crearFecha(2), tipo = TipoTransaccion.INGRESO)
+        val bizum3 = Gasto(id = 4, concepto = "Bizum Laura", monto = 15.0, categoria = "Bizum", fecha = crearFecha(3), tipo = TipoTransaccion.INGRESO)
+
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, listOf(gastoRef, bizum1, bizum2, bizum3), 30)
+        assertEquals(3, encontrados.size)
+
+        // Simular selección múltiple (por ejemplo, seleccionar bizum1 y bizum2)
+        val seleccionados = setOf(2L, 3L)
+        val listaSeleccionados = encontrados.filter { it.id in seleccionados }
+        assertEquals(2, listaSeleccionados.size)
+        val totalSuma = listaSeleccionados.sumOf { it.monto }
+        assertEquals(35.0, totalSuma, 0.001)
+    }
 }

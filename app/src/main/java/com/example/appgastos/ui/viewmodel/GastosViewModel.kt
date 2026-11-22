@@ -238,14 +238,21 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun agregarGasto(concepto: String, monto: Double, categoria: String, tipo: TipoTransaccion = TipoTransaccion.GASTO) {
+    fun agregarGasto(
+        concepto: String,
+        monto: Double,
+        categoria: String,
+        tipo: TipoTransaccion = TipoTransaccion.GASTO,
+        descripcion: String? = null
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val nuevo = Gasto(
                 concepto = concepto.trim(),
                 monto = monto,
                 categoria = categoria.trim(),
                 fecha = System.currentTimeMillis(),
-                tipo = tipo
+                tipo = tipo,
+                descripcion = descripcion?.trim()?.ifEmpty { null }
             )
             dbHelper.insertGasto(nuevo)
             cargarGastos()
@@ -262,6 +269,20 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     fun actualizarCategoriaGasto(id: Long, nuevaCategoria: String) {
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.updateCategoriaGasto(id, nuevaCategoria.trim())
+            cargarGastos()
+        }
+    }
+
+    fun actualizarDescripcionGasto(id: Long, nuevaDescripcion: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.setDescripcionGasto(id, nuevaDescripcion?.trim()?.ifEmpty { null })
+            cargarGastos()
+        }
+    }
+
+    fun actualizarGasto(id: Long, nuevaCategoria: String, nuevaDescripcion: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.updateGasto(id, nuevaCategoria.trim(), nuevaDescripcion?.trim()?.ifEmpty { null })
             cargarGastos()
         }
     }

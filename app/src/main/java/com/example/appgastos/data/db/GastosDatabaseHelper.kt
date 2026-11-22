@@ -11,7 +11,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
 
     companion object {
         private const val DATABASE_NAME = "gastos.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
 
         const val TABLE_GASTOS = "gastos"
         const val COLUMN_ID = "id"
@@ -21,10 +21,20 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         const val COLUMN_FECHA = "fecha"
         const val COLUMN_IBAN = "iban"
         const val COLUMN_TIPO = "tipo"
+
+        const val TABLE_DESCRIPCIONES = "descripciones"
+        const val COLUMN_DESC_ID = "id"
+        const val COLUMN_DESC_GASTO_ID = "gasto_id"
+        const val COLUMN_DESC_TEXTO = "descripcion"
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        val createTable = """
+        val createGastosTable = """
             CREATE TABLE $TABLE_GASTOS (
                 $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COLUMN_CONCEPTO TEXT NOT NULL,
@@ -35,7 +45,17 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 $COLUMN_TIPO TEXT NOT NULL DEFAULT 'GASTO'
             )
         """.trimIndent()
-        db.execSQL(createTable)
+        db.execSQL(createGastosTable)
+
+        val createDescripcionesTable = """
+            CREATE TABLE $TABLE_DESCRIPCIONES (
+                $COLUMN_DESC_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $COLUMN_DESC_GASTO_ID INTEGER UNIQUE NOT NULL,
+                $COLUMN_DESC_TEXTO TEXT NOT NULL,
+                FOREIGN KEY ($COLUMN_DESC_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+            )
+        """.trimIndent()
+        db.execSQL(createDescripcionesTable)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -47,6 +67,18 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         if (oldVersion < 3) {
             try {
                 db.execSQL("ALTER TABLE $TABLE_GASTOS ADD COLUMN $COLUMN_TIPO TEXT NOT NULL DEFAULT 'GASTO'")
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 5) {
+            try {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS $TABLE_DESCRIPCIONES (
+                        $COLUMN_DESC_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                        $COLUMN_DESC_GASTO_ID INTEGER UNIQUE NOT NULL,
+                        $COLUMN_DESC_TEXTO TEXT NOT NULL,
+                        FOREIGN KEY ($COLUMN_DESC_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+                    )
+                """.trimIndent())
             } catch (_: Exception) {}
         }
     }
@@ -61,7 +93,11 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
             put(COLUMN_IBAN, gasto.iban)
             put(COLUMN_TIPO, gasto.tipo.name)
         }
-        return db.insert(TABLE_GASTOS, null, values)
+        val id = db.insert(TABLE_GASTOS, null, values)
+        if (id != -1L && !gasto.descripcion.isNullOrBlank()) {
+            setDescripcionGasto(id, gasto.descripcion)
+        }
+        return id
     }
 
     data class BatchResult(val insertados: Int, val duplicados: Int)
@@ -94,6 +130,13 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 val id = db.insert(TABLE_GASTOS, null, values)
                 if (id != -1L) {
                     insertedCount++
+                    if (!gasto.descripcion.isNullOrBlank()) {
+                        val descValues = ContentValues().apply {
+                            put(COLUMN_DESC_GASTO_ID, id)
+                            put(COLUMN_DESC_TEXTO, gasto.descripcion.trim())
+                        }
+                        db.insertWithOnConflict(TABLE_DESCRIPCIONES, null, descValues, SQLiteDatabase.CONFLICT_REPLACE)
+                    }
                 }
             }
             db.setTransactionSuccessful()
@@ -106,15 +149,38 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
     fun getAllGastos(): List<Gasto> {
         val list = mutableListOf<Gasto>()
         val db = readableDatabase
-        val cursor = db.query(
-            TABLE_GASTOS,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "$COLUMN_FECHA DESC"
-        )
+        val query = """
+            SELECT 
+                g.$COLUMN_ID,
+                g.$COLUMN_CONCEPTO,
+                g.$COLUMN_MONTO,
+                g.$COLUMN_CATEGORIA,
+                g.$COLUMN_FECHA,
+                g.$COLUMN_IBAN,
+                g.$COLUMN_TIPO,
+                d.$COLUMN_DESC_TEXTO
+            FROM $TABLE_GASTOS g
+            LEFT JOIN $TABLE_DESCRIPCIONES d ON g.$COLUMN_ID = d.$COLUMN_DESC_GASTO_ID
+            ORDER BY g.$COLUMN_FECHA DESC
+        """.trimIndent()
+
+        val cursor = try {
+            db.rawQuery(query, null)
+        } catch (_: Exception) {
+            try {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS $TABLE_DESCRIPCIONES (
+                        $COLUMN_DESC_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                        $COLUMN_DESC_GASTO_ID INTEGER UNIQUE NOT NULL,
+                        $COLUMN_DESC_TEXTO TEXT NOT NULL,
+                        FOREIGN KEY ($COLUMN_DESC_GASTO_ID) REFERENCES $TABLE_GASTOS($COLUMN_ID) ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.rawQuery(query, null)
+            } catch (_: Exception) {
+                db.query(TABLE_GASTOS, null, null, null, null, null, "$COLUMN_FECHA DESC")
+            }
+        }
 
         cursor.use {
             if (it.moveToFirst()) {
@@ -125,10 +191,12 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 val fechaIdx = it.getColumnIndexOrThrow(COLUMN_FECHA)
                 val ibanIdx = it.getColumnIndex(COLUMN_IBAN)
                 val tipoIdx = it.getColumnIndex(COLUMN_TIPO)
+                val descIdx = it.getColumnIndex(COLUMN_DESC_TEXTO)
 
                 do {
                     val tipoStr = if (tipoIdx != -1 && !it.isNull(tipoIdx)) it.getString(tipoIdx) else "GASTO"
                     val tipo = if (tipoStr == "INGRESO") TipoTransaccion.INGRESO else TipoTransaccion.GASTO
+                    val desc = if (descIdx != -1 && !it.isNull(descIdx)) it.getString(descIdx) else null
 
                     list.add(
                         Gasto(
@@ -138,13 +206,58 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                             categoria = it.getString(categoriaIdx),
                             fecha = it.getLong(fechaIdx),
                             iban = if (ibanIdx != -1 && !it.isNull(ibanIdx)) it.getString(ibanIdx) else null,
-                            tipo = tipo
+                            tipo = tipo,
+                            descripcion = desc
                         )
                     )
                 } while (it.moveToNext())
             }
         }
         return list
+    }
+
+    fun setDescripcionGasto(gastoId: Long, descripcion: String?): Boolean {
+        val db = writableDatabase
+        val textoLimpio = descripcion?.trim()
+        return if (textoLimpio.isNullOrEmpty()) {
+            db.delete(TABLE_DESCRIPCIONES, "$COLUMN_DESC_GASTO_ID = ?", arrayOf(gastoId.toString())) >= 0
+        } else {
+            val values = ContentValues().apply {
+                put(COLUMN_DESC_GASTO_ID, gastoId)
+                put(COLUMN_DESC_TEXTO, textoLimpio)
+            }
+            val rowId = db.insertWithOnConflict(TABLE_DESCRIPCIONES, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            rowId != -1L
+        }
+    }
+
+    fun getDescripcionGasto(gastoId: Long): String? {
+        val db = readableDatabase
+        val cursor = db.query(
+            TABLE_DESCRIPCIONES,
+            arrayOf(COLUMN_DESC_TEXTO),
+            "$COLUMN_DESC_GASTO_ID = ?",
+            arrayOf(gastoId.toString()),
+            null,
+            null,
+            null
+        )
+        cursor.use {
+            if (it.moveToFirst()) {
+                return it.getString(0)
+            }
+        }
+        return null
+    }
+
+    fun updateGasto(id: Long, nuevaCategoria: String, nuevaDescripcion: String?): Boolean {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put(COLUMN_CATEGORIA, nuevaCategoria)
+        }
+        val rows = db.update(TABLE_GASTOS, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
+        setDescripcionGasto(id, nuevaDescripcion)
+        return rows > 0
     }
 
     fun renameCategoria(oldName: String, newName: String): Int {
@@ -165,11 +278,13 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
 
     fun deleteGasto(id: Long): Int {
         val db = writableDatabase
+        db.delete(TABLE_DESCRIPCIONES, "$COLUMN_DESC_GASTO_ID = ?", arrayOf(id.toString()))
         return db.delete(TABLE_GASTOS, "$COLUMN_ID = ?", arrayOf(id.toString()))
     }
 
     fun deleteAllGastos(): Int {
         val db = writableDatabase
+        db.delete(TABLE_DESCRIPCIONES, null, null)
         return db.delete(TABLE_GASTOS, null, null)
     }
 }

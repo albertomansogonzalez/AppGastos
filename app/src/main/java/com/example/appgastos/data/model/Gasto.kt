@@ -28,22 +28,27 @@ data class Gasto(
     val categoria: String,
     val fecha: Long = System.currentTimeMillis(),
     val iban: String? = null,
-    val tipo: TipoTransaccion = TipoTransaccion.GASTO
+    val tipo: TipoTransaccion = TipoTransaccion.GASTO,
+    val descripcion: String? = null
 ) {
     val esIngreso: Boolean get() = tipo == TipoTransaccion.INGRESO
 
     val esNomina: Boolean get() {
         val cat = categoria.lowercase().trim()
         val con = concepto.lowercase().trim()
+        val desc = (descripcion ?: "").lowercase().trim()
         return cat.contains("nomina") || cat.contains("nómina") || cat.contains("salario") || cat.contains("sueldo") ||
-               con.contains("nomina") || con.contains("nómina") || con.contains("salario") || con.contains("sueldo")
+               con.contains("nomina") || con.contains("nómina") || con.contains("salario") || con.contains("sueldo") ||
+               desc.contains("nomina") || desc.contains("nómina") || desc.contains("salario") || desc.contains("sueldo")
     }
 
     val esAhorro: Boolean get() {
         val cat = categoria.lowercase().trim()
         val con = concepto.lowercase().trim()
+        val desc = (descripcion ?: "").lowercase().trim()
         return cat.contains("ahorro") || cat.contains("hucha") ||
-               con.contains("ahorro") || con.contains("hucha")
+               con.contains("ahorro") || con.contains("hucha") ||
+               desc.contains("ahorro") || desc.contains("hucha")
     }
 
     val mesKey: String get() = SimpleDateFormat("yyyy-MM", Locale.ROOT).format(Date(fecha))

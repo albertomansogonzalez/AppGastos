@@ -550,8 +550,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
             categoriasGasto = categoriasGasto,
             categoriasIngreso = categoriasIngreso,
             onDismiss = { showDialog = false },
-            onGuardar = { concepto, monto, categoria, tipo ->
-                viewModel.agregarGasto(concepto, monto, categoria, tipo)
+            onGuardar = { concepto, monto, categoria, tipo, descripcion ->
+                viewModel.agregarGasto(concepto, monto, categoria, tipo, descripcion)
                 showDialog = false
             }
         )
@@ -565,13 +565,13 @@ fun HomeScreen(viewModel: GastosViewModel) {
         )
     }
 
-    // Diálogo para modificar la categoría o eliminar un movimiento al hacer clic sobre él
+    // Diálogo para modificar la categoría, descripción o eliminar un movimiento al hacer clic sobre él
     gastoParaModificarCategoria?.let { gastoAModificar ->
         ModificarCategoriaDialog(
             gasto = gastoAModificar,
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
-            onGuardar = { nuevaCategoria ->
-                viewModel.actualizarCategoriaGasto(gastoAModificar.id, nuevaCategoria)
+            onGuardar = { nuevaCategoria, nuevaDescripcion ->
+                viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion)
                 gastoParaModificarCategoria = null
             },
             onDelete = {
@@ -1413,8 +1413,9 @@ fun GastoItemCard(
                     modifier = Modifier.weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
+                    val textoAMostrar = if (!gasto.descripcion.isNullOrBlank()) gasto.descripcion else gasto.concepto
                     Text(
-                        text = gasto.concepto,
+                        text = textoAMostrar,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1470,9 +1471,10 @@ fun NuevoGastoDialog(
     categoriasGasto: List<String> = categoriasDisponibles,
     categoriasIngreso: List<String> = categoriasIngresoDefault,
     onDismiss: () -> Unit,
-    onGuardar: (concepto: String, monto: Double, categoria: String, tipo: TipoTransaccion) -> Unit
+    onGuardar: (concepto: String, monto: Double, categoria: String, tipo: TipoTransaccion, descripcion: String?) -> Unit
 ) {
     var concepto by remember { mutableStateOf("") }
+    var descripcion by remember { mutableStateOf("") }
     var montoTexto by remember { mutableStateOf("") }
     var esIngresoSeleccionado by remember { mutableStateOf(false) }
 
@@ -1531,6 +1533,15 @@ fun NuevoGastoDialog(
                 )
 
                 OutlinedTextField(
+                    value = descripcion,
+                    onValueChange = { descripcion = it },
+                    label = { Text("Descripción (opcional)") },
+                    placeholder = { Text("Añade una descripción personalizada") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
                     value = montoTexto,
                     onValueChange = { montoTexto = it },
                     label = { Text("Monto") },
@@ -1578,7 +1589,7 @@ fun NuevoGastoDialog(
                         errorTexto = "Introduce un monto válido mayor que 0"
                     } else {
                         val tipo = if (esIngresoSeleccionado) TipoTransaccion.INGRESO else TipoTransaccion.GASTO
-                        onGuardar(concepto, monto, categoriaSeleccionada, tipo)
+                        onGuardar(concepto, monto, categoriaSeleccionada, tipo, descripcion.trim().ifEmpty { null })
                     }
                 }
             ) {
@@ -1909,17 +1920,18 @@ fun ConfiguracionCategoriasDialog(
 }
 
 /**
- * Diálogo para modificar la categoría o eliminar un movimiento existente al hacer clic sobre él
+ * Diálogo para modificar la categoría, descripción o eliminar un movimiento existente al hacer clic sobre él
  */
 @Composable
 fun ModificarCategoriaDialog(
     gasto: Gasto,
     categorias: List<String>,
-    onGuardar: (String) -> Unit,
+    onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
+    var descripcionTexto by remember { mutableStateOf(gasto.descripcion ?: "") }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
 
@@ -1942,7 +1954,7 @@ fun ModificarCategoriaDialog(
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = "Modificar Categoría",
+                        text = "Modificar Movimiento",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
                     )
@@ -2011,6 +2023,16 @@ fun ModificarCategoriaDialog(
                     }
                 }
 
+                // Campo para editar o añadir descripción
+                OutlinedTextField(
+                    value = descripcionTexto,
+                    onValueChange = { descripcionTexto = it },
+                    label = { Text("Descripción") },
+                    placeholder = { Text("Añadir descripción personalizada...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Text(
                     text = "Selecciona una nueva categoría:",
                     style = MaterialTheme.typography.labelMedium,
@@ -2078,7 +2100,7 @@ fun ModificarCategoriaDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onGuardar(categoriaSeleccionada) },
+                onClick = { onGuardar(categoriaSeleccionada, descripcionTexto.trim().ifEmpty { null }) },
                 enabled = categoriaSeleccionada.isNotBlank()
             ) {
                 Text("Guardar")

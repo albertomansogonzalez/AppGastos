@@ -265,6 +265,57 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun recalcularCategoria(categoria: String, esGasto: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val todos = dbHelper.getAllGastos()
+            val updates = mutableListOf<Pair<Long, String>>()
+            val palabrasGasto = _palabrasClaveGasto.value
+            val palabrasIngreso = _palabrasClaveIngreso.value
+
+            val palabrasCategoria = if (esGasto) {
+                palabrasGasto[categoria] ?: emptyList()
+            } else {
+                palabrasIngreso[categoria] ?: emptyList()
+            }
+
+            for (gasto in todos) {
+                val coincideTipo = if (esGasto) !gasto.esIngreso else gasto.esIngreso
+                if (!coincideTipo) continue
+
+                val lower = gasto.concepto.lowercase()
+                val coincideConEstaCategoria = palabrasCategoria.any { palabra ->
+                    palabra.isNotBlank() && lower.contains(palabra.trim().lowercase())
+                }
+
+                if (coincideConEstaCategoria) {
+                    if (gasto.categoria != categoria) {
+                        updates.add(Pair(gasto.id, categoria))
+                    }
+                } else if (gasto.categoria.equals(categoria, ignoreCase = true)) {
+                    val nuevaCat = if (esGasto) {
+                        CsvValidator.inferirCategoria(gasto.concepto, palabrasGasto)
+                    } else {
+                        CsvValidator.inferirCategoriaIngreso(gasto.concepto, palabrasIngreso)
+                    }
+                    if (nuevaCat != gasto.categoria) {
+                        updates.add(Pair(gasto.id, nuevaCat))
+                    }
+                }
+            }
+
+            if (updates.isNotEmpty()) {
+                dbHelper.updateCategoriasBatch(updates)
+                cargarGastos()
+                _mensajeConfirmacion.value = when (updates.size) {
+                    1 -> "Se ha actualizado 1 movimiento para la categoría \"$categoria\"."
+                    else -> "Se han actualizado ${updates.size} movimientos para la categoría \"$categoria\"."
+                }
+            } else {
+                _mensajeConfirmacion.value = "Ningún movimiento requirió cambio para la categoría \"$categoria\"."
+            }
+        }
+    }
+
     fun agregarCategoriaGasto(nombre: String): Boolean {
         val clean = nombre.trim()
         if (clean.isEmpty() || _categoriasGasto.value.any { it.equals(clean, ignoreCase = true) }) return false

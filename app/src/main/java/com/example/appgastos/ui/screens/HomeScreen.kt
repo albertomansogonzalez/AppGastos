@@ -2344,14 +2344,14 @@ fun ConfiguracionCategoriasDialog(
             },
             title = {
                 Text(
-                    text = "Recalcular categorías",
+                    text = "Recalcular categoría",
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
             },
             text = {
                 Text(
-                    text = "¿Deseas recalcular las categorías para todos los elementos ya guardados en la base de datos?",
+                    text = "¿Deseas recalcular la categoría \"$catGuardar\" para los elementos ya guardados en la base de datos?",
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -2360,7 +2360,7 @@ fun ConfiguracionCategoriasDialog(
                 Button(
                     onClick = {
                         viewModel.guardarPalabrasClave(catGuardar, esGastoGuardar, textoGuardar)
-                        viewModel.recalcularCategorias()
+                        viewModel.recalcularCategoria(catGuardar, esGastoGuardar)
                         showDialogRecalcular = false
                         categoriaParaGuardar = null
                         categoriaEditandoPalabras = null

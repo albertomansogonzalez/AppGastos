@@ -107,5 +107,49 @@ data class Gasto(
             }
             return Pair(newItems, duplicateItems)
         }
+
+        /**
+         * Filtra los gastos (excluyendo ingresos y ahorros) descartando aquellos que tengan
+         * a continuación (o inmediatamente adyacente) un ingreso con el mismo valor exacto (reembolso o compensación).
+         */
+        fun filtrarGastosSinIngresoAContinuacion(movimientos: List<Gasto>): List<Gasto> {
+            val ingresosConsumidos = mutableSetOf<Int>()
+            val gastosCancelados = mutableSetOf<Int>()
+
+            // 1. Primera pasada: buscar gastos que tengan inmediatamente a continuación (i + 1) un ingreso con el mismo valor
+            for (i in movimientos.indices) {
+                val gasto = movimientos[i]
+                if (!gasto.esIngreso && !gasto.esAhorro) {
+                    val sigIndex = i + 1
+                    if (sigIndex < movimientos.size && sigIndex !in ingresosConsumidos) {
+                        val siguiente = movimientos[sigIndex]
+                        if (siguiente.esIngreso && kotlin.math.abs(siguiente.monto - gasto.monto) < 0.001) {
+                            gastosCancelados.add(i)
+                            ingresosConsumidos.add(sigIndex)
+                        }
+                    }
+                }
+            }
+
+            // 2. Segunda pasada: por si el orden cronológico o de lista sitúa el ingreso adyacente anterior (i - 1)
+            for (i in movimientos.indices) {
+                if (i in gastosCancelados) continue
+                val gasto = movimientos[i]
+                if (!gasto.esIngreso && !gasto.esAhorro) {
+                    val antIndex = i - 1
+                    if (antIndex >= 0 && antIndex !in ingresosConsumidos) {
+                        val anterior = movimientos[antIndex]
+                        if (anterior.esIngreso && kotlin.math.abs(anterior.monto - gasto.monto) < 0.001) {
+                            gastosCancelados.add(i)
+                            ingresosConsumidos.add(antIndex)
+                        }
+                    }
+                }
+            }
+
+            return movimientos.filterIndexed { index, gasto ->
+                !gasto.esIngreso && !gasto.esAhorro && index !in gastosCancelados
+            }
+        }
     }
 }

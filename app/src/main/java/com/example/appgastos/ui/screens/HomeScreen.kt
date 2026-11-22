@@ -270,13 +270,6 @@ fun HomeScreen(viewModel: GastosViewModel) {
             if (gastos.isNotEmpty()) {
                 val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
 
-                Text(
-                    text = "Filtrar por Mes:",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 // Tira horizontal de selección de meses con el gasto acumulado en cada mes
                 Row(
                     modifier = Modifier

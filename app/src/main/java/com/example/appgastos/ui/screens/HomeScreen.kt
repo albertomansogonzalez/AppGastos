@@ -488,8 +488,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     items(gastosFiltrados, key = { it.id }) { gasto ->
                         GastoItemCard(
                             gasto = gasto,
-                            onClick = { gastoParaModificarCategoria = gasto },
-                            onDelete = { viewModel.eliminarGasto(gasto.id) }
+                            onClick = { gastoParaModificarCategoria = gasto }
                         )
                     }
                 }
@@ -573,13 +572,17 @@ fun HomeScreen(viewModel: GastosViewModel) {
         )
     }
 
-    // Diálogo para modificar la categoría de un movimiento al hacer clic sobre él
+    // Diálogo para modificar la categoría o eliminar un movimiento al hacer clic sobre él
     gastoParaModificarCategoria?.let { gastoAModificar ->
         ModificarCategoriaDialog(
             gasto = gastoAModificar,
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
             onGuardar = { nuevaCategoria ->
                 viewModel.actualizarCategoriaGasto(gastoAModificar.id, nuevaCategoria)
+                gastoParaModificarCategoria = null
+            },
+            onDelete = {
+                viewModel.eliminarGasto(gastoAModificar.id)
                 gastoParaModificarCategoria = null
             },
             onDismiss = { gastoParaModificarCategoria = null }
@@ -1361,8 +1364,7 @@ fun ValidacionCsvDialog(
 @Composable
 fun GastoItemCard(
     gasto: Gasto,
-    onClick: () -> Unit = {},
-    onDelete: () -> Unit
+    onClick: () -> Unit = {}
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
@@ -1438,33 +1440,16 @@ fun GastoItemCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = when {
-                        gasto.esAhorro -> Color(0xFF0D9488)
-                        gasto.esIngreso -> Color(0xFF047857)
-                        else -> MaterialTheme.colorScheme.error
-                    }
-                )
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Eliminar",
-                        tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        modifier = Modifier.size(16.dp)
-                    )
+            Text(
+                text = (if (gasto.esIngreso) "+" else "-") + currencyFormat.format(gasto.monto),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    gasto.esAhorro -> Color(0xFF0D9488)
+                    gasto.esIngreso -> Color(0xFF047857)
+                    else -> MaterialTheme.colorScheme.error
                 }
-            }
+            )
         }
     }
 }
@@ -1931,13 +1916,14 @@ fun ConfiguracionCategoriasDialog(
 }
 
 /**
- * Diálogo para modificar la categoría de un movimiento existente al hacer clic sobre él
+ * Diálogo para modificar la categoría o eliminar un movimiento existente al hacer clic sobre él
  */
 @Composable
 fun ModificarCategoriaDialog(
     gasto: Gasto,
     categorias: List<String>,
     onGuardar: (String) -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var categoriaSeleccionada by remember { mutableStateOf(gasto.categoria) }
@@ -1948,20 +1934,38 @@ fun ModificarCategoriaDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = "Modificar Categoría",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Modificar Categoría",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Eliminar movimiento",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         },
         text = {
@@ -2056,6 +2060,26 @@ fun ModificarCategoriaDialog(
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                // Botón para eliminar este movimiento
+                OutlinedButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Eliminar este movimiento", fontSize = 13.sp)
                 }
             }
         },

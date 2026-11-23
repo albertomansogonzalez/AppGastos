@@ -1305,8 +1305,15 @@ fun SeleccionarMesDialog(
                                     fontSize = 14.sp,
                                     color = if (isTodos) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )
+                                val netoTotal = remember(resumenPorMeses) { resumenPorMeses.sumOf { it.gastoNeto } }
+                                val textoSub = if (resumenPorMeses.isNotEmpty()) {
+                                    val textoNetoTotal = if (netoTotal >= 0) "-${currencyFormat.format(netoTotal)}" else "+${currencyFormat.format(kotlin.math.abs(netoTotal))}"
+                                    "Quitar filtro • Gasto neto total: $textoNetoTotal"
+                                } else {
+                                    "Quitar filtro y ver todos los movimientos"
+                                }
                                 Text(
-                                    text = "Quitar filtro y ver todos los movimientos",
+                                    text = textoSub,
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.outline
                                 )
@@ -1375,6 +1382,19 @@ fun SeleccionarMesDialog(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Gasto neto por mes:",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+
                 // Cuadrícula interactiva de los 12 meses
                 val mesesValidos = FiltroMesAnioHelper.rangoMesesParaAno(dialogYear, minYear, minMonth, maxYear, maxMonth)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1432,11 +1452,18 @@ fun SeleccionarMesDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (resumen != null) {
+                                            val neto = resumen.gastoNeto
+                                            val textoNeto = if (neto >= 0) "-${currencyFormat.format(neto)}" else "+${currencyFormat.format(kotlin.math.abs(neto))}"
+                                            val colorNeto = when {
+                                                isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                                neto >= 0 -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                                                else -> Color(0xFF047857)
+                                            }
                                             Text(
-                                                text = "-${currencyFormat.format(resumen.totalGastos)}",
+                                                text = textoNeto,
                                                 fontSize = 9.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                                color = colorNeto,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )

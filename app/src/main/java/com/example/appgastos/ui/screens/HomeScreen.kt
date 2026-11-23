@@ -3015,74 +3015,6 @@ fun ModificarCategoriaDialog(
                     }
                 }
 
-                // Opción para Enlazar Bizums (solo en tipos gasto)
-                if (!gasto.esIngreso) {
-                    OutlinedButton(
-                        onClick = { showEnlazarBizumsDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Link,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (bizumsEnlazadosIds.isNotEmpty()) "Bizums enlazados (${bizumsEnlazadosIds.size})" else "Enlazar bizums",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                        if (bizumsEnRango.isNotEmpty() && bizumsEnlazadosIds.isEmpty()) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Text(
-                                    text = "${bizumsEnRango.size}",
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
-
-                    if (bizumsEnlazadosIds.isNotEmpty()) {
-                        val totalEnlazados = todosLosMovimientos.filter { it.id in bizumsEnlazadosIds }.sumOf { it.monto }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${bizumsEnlazadosIds.size} ${if (bizumsEnlazadosIds.size == 1) "Bizum enlazado" else "Bizums enlazados"}",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "+${currencyFormat.format(totalEnlazados)}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF047857)
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // Mostrar gastos enlazados si es un ingreso
                 if (gasto.esIngreso) {
                     val gastosEnlazados = remember(gasto.id, todosLosMovimientos) {
@@ -3211,6 +3143,74 @@ fun ModificarCategoriaDialog(
                         }
                         if (fila.size == 1) {
                             Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Opción para Enlazar Bizums (solo en tipos gasto, abajo del todo)
+                if (!gasto.esIngreso) {
+                    OutlinedButton(
+                        onClick = { showEnlazarBizumsDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (bizumsEnlazadosIds.isNotEmpty()) "Bizums enlazados (${bizumsEnlazadosIds.size})" else "Enlazar bizums",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                        if (bizumsEnRango.isNotEmpty() && bizumsEnlazadosIds.isEmpty()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "${bizumsEnRango.size}",
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    if (bizumsEnlazadosIds.isNotEmpty()) {
+                        val totalEnlazados = todosLosMovimientos.filter { it.id in bizumsEnlazadosIds }.sumOf { it.monto }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${bizumsEnlazadosIds.size} ${if (bizumsEnlazadosIds.size == 1) "Bizum enlazado" else "Bizums enlazados"}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "+${currencyFormat.format(totalEnlazados)}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF047857)
+                                )
+                            }
                         }
                     }
                 }

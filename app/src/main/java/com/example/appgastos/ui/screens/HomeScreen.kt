@@ -1284,7 +1284,7 @@ fun SeleccionarMesDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -1298,26 +1298,12 @@ fun SeleccionarMesDialog(
                                 tint = if (isTodos) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 modifier = Modifier.size(22.dp)
                             )
-                            Column {
-                                Text(
-                                    text = "Todos los meses",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = if (isTodos) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                )
-                                val netoTotal = remember(resumenPorMeses) { resumenPorMeses.sumOf { it.gastoNeto } }
-                                val textoSub = if (resumenPorMeses.isNotEmpty()) {
-                                    val textoNetoTotal = if (netoTotal >= 0) "-${currencyFormat.format(netoTotal)}" else "+${currencyFormat.format(kotlin.math.abs(netoTotal))}"
-                                    "Quitar filtro • Gasto neto total: $textoNetoTotal"
-                                } else {
-                                    "Quitar filtro y ver todos los movimientos"
-                                }
-                                Text(
-                                    text = textoSub,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            }
+                            Text(
+                                text = "Todos los meses",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = if (isTodos) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         if (isTodos) {
                             Icon(

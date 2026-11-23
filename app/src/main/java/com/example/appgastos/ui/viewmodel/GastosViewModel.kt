@@ -49,7 +49,6 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Bizum",
             "Transferencia",
             "Devolución",
-            "Regalo",
             "Ahorro",
             "Otros"
         )
@@ -72,7 +71,6 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Bizum" to listOf("bizum"),
             "Transferencia" to listOf("transferencia", "traspaso", "abono"),
             "Devolución" to listOf("devolucion", "reembolso"),
-            "Regalo" to listOf("regalo"),
             "Ahorro" to listOf("ahorro", "hucha"),
             "Otros" to emptyList()
         )
@@ -167,9 +165,11 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private fun cargarCategoriasIngreso(): List<String> {
         val raw = prefs.getString(KEY_CATEGORIAS_INGRESO, null) ?: return DEFAULT_CATEGORIAS_INGRESO
         val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
+            .filterNot { it.equals("Regalo", ignoreCase = true) }
         if (list.isEmpty()) return DEFAULT_CATEGORIAS_INGRESO
+        val teniaRegalo = raw.contains("Regalo", ignoreCase = true)
         val faltantes = DEFAULT_CATEGORIAS_INGRESO.filter { def -> list.none { it.equals(def, ignoreCase = true) } }
-        return if (faltantes.isNotEmpty()) {
+        return if (faltantes.isNotEmpty() || teniaRegalo) {
             val unidas = (list.filterNot { it.equals("Otros", ignoreCase = true) } + faltantes.filterNot { it.equals("Otros", ignoreCase = true) } + listOf("Otros")).distinct()
             prefs.edit().putString(KEY_CATEGORIAS_INGRESO, unidas.joinToString(DELIMITER)).apply()
             unidas

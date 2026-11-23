@@ -77,6 +77,7 @@ class PalabrasClaveTest {
         assertEquals("Restaurante", CsvValidator.inferirCategoria("Cena McDonalds"))
         assertEquals("Internet", CsvValidator.inferirCategoria("Recibo Digi Fibra"))
         assertEquals("Donaciones", CsvValidator.inferirCategoria("Aportación Cruz Roja"))
+        assertEquals("Regalo", CsvValidator.inferirCategoria("Compra de Regalo"))
         assertEquals("Ropa", CsvValidator.inferirCategoria("Compra Zara Moda"))
         assertEquals("Ropa", CsvValidator.inferirCategoria("Stradivarius Online"))
         assertEquals("Otros", CsvValidator.inferirCategoria("Concepto desconocido xyz"))
@@ -84,6 +85,7 @@ class PalabrasClaveTest {
         assertEquals("Nómina", CsvValidator.inferirCategoriaIngreso("Nomina Empresa SL"))
         assertEquals("Bizum", CsvValidator.inferirCategoriaIngreso("Bizum de Juan"))
         assertEquals("Transferencia", CsvValidator.inferirCategoriaIngreso("Traspaso entre cuentas"))
+        assertEquals("Otros", CsvValidator.inferirCategoriaIngreso("Regalo cumpleaños"))
     }
 
     @Test

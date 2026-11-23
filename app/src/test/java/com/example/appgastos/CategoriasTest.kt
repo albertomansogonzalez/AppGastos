@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,6 +29,12 @@ class CategoriasTest {
         assertTrue(defaultGastos.contains("Donaciones"))
         assertTrue(defaultGastos.contains("Restaurante"))
         assertTrue(defaultGastos.contains("Ropa"))
+    }
+
+    @Test
+    fun testRegaloNoEstaEnDefaultIngresos() {
+        val defaultIngresos = GastosViewModel.DEFAULT_CATEGORIAS_INGRESO
+        assertFalse(defaultIngresos.contains("Regalo"))
     }
 
     @Test

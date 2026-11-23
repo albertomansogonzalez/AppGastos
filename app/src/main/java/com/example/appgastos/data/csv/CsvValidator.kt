@@ -365,7 +365,6 @@ object CsvValidator {
             lower.contains("bizum") -> "Bizum"
             lower.contains("transferencia") || lower.contains("traspaso") || lower.contains("abono") -> "Transferencia"
             lower.contains("devolucion") || lower.contains("reembolso") -> "Devolución"
-            lower.contains("regalo") -> "Regalo"
             lower.contains("interes") || lower.contains("dividendo") -> "Inversión"
             else -> "Otros"
         }

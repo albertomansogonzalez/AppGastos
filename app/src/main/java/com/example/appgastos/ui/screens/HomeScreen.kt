@@ -134,6 +134,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var showConfigCategoriasDialog by remember { mutableStateOf(false) }
+    var showSeleccionarMesDialog by remember { mutableStateOf(false) }
     var gastoParaModificarCategoria by remember { mutableStateOf<Gasto?>(null) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var inicializadoAlMasReciente by remember { mutableStateOf(false) }
@@ -219,24 +220,73 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val gastoNetoParaResumen = remember(gastosParaResumen, ahorroParaResumen, ingresosNoNominaParaResumen) {
         (gastosParaResumen - ahorroParaResumen) - ingresosNoNominaParaResumen
     }
-    val tituloPeriodo = remember(mesSeleccionado, resumenPorMeses) {
-        if (mesSeleccionado == "TODOS") "Resumen General (Todos los meses)"
-        else {
+    val textoPeriodoFecha = remember(mesSeleccionado, resumenPorMeses) {
+        if (mesSeleccionado == "TODOS") {
+            "Todos los meses"
+        } else {
             val mes = resumenPorMeses.firstOrNull { it.mesKey == mesSeleccionado }
             if (mes != null) {
-                "Resumen ${mes.mesDisplay}"
+                mes.mesDisplay
             } else if (mesSeleccionado.contains("-")) {
                 val parts = mesSeleccionado.split("-")
                 val y = parts.getOrNull(0)?.toIntOrNull()
                 val m = parts.getOrNull(1)?.toIntOrNull()
                 if (y != null && m != null) {
-                    "Resumen ${FiltroMesAnioHelper.nombreMes(m)} $y"
+                    "${FiltroMesAnioHelper.nombreMes(m)} $y"
                 } else {
-                    "Resumen $mesSeleccionado"
+                    mesSeleccionado
                 }
             } else {
-                "Resumen $mesSeleccionado"
+                mesSeleccionado
             }
+        }
+    }
+
+    val limites = remember(resumenPorMeses) {
+        FiltroMesAnioHelper.obtenerLimites(resumenPorMeses.map { it.mesKey })
+    }
+    val minYear = limites?.first?.first ?: 2024
+    val minMonth = limites?.first?.second ?: 1
+    val maxYear = limites?.second?.first ?: 2026
+    val maxMonth = limites?.second?.second ?: 12
+
+    val isTodos = mesSeleccionado == "TODOS"
+    val (currentYear, currentMonth) = remember(mesSeleccionado, maxYear, maxMonth) {
+        if (!isTodos && mesSeleccionado.contains("-")) {
+            val parts = mesSeleccionado.split("-")
+            val y = parts.getOrNull(0)?.toIntOrNull() ?: maxYear
+            val m = parts.getOrNull(1)?.toIntOrNull() ?: maxMonth
+            Pair(y, m)
+        } else {
+            Pair(maxYear, maxMonth)
+        }
+    }
+
+    val canDecMonth = if (isTodos) {
+        limites != null
+    } else {
+        FiltroMesAnioHelper.puedeRetrocederMes(currentYear, currentMonth, minYear, minMonth)
+    }
+
+    val canIncMonth = if (isTodos) {
+        false
+    } else {
+        FiltroMesAnioHelper.puedeAvanzarMes(currentYear, currentMonth, maxYear, maxMonth)
+    }
+
+    val onAnterior = {
+        if (isTodos) {
+            mesSeleccionado = FiltroMesAnioHelper.formatoMesKey(maxYear, maxMonth)
+        } else {
+            val (y, m) = FiltroMesAnioHelper.anteriorMes(currentYear, currentMonth, minYear, minMonth)
+            mesSeleccionado = FiltroMesAnioHelper.formatoMesKey(y, m)
+        }
+    }
+
+    val onSiguiente = {
+        if (!isTodos) {
+            val (y, m) = FiltroMesAnioHelper.siguienteMes(currentYear, currentMonth, maxYear, maxMonth)
+            mesSeleccionado = FiltroMesAnioHelper.formatoMesKey(y, m)
         }
     }
 
@@ -381,29 +431,23 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 }
             }
 
-            // Tarjeta de Resumen Financiero con Ingresos, Gastos y Nóminas del periodo seleccionado
+            // Tarjeta de Resumen Financiero con filtro integrado de mes/año y navegación
             item {
                 ResumenFinancieroCard(
-                    titulo = tituloPeriodo,
+                    titulo = textoPeriodoFecha,
                     totalIngresos = ingresosParaResumen,
                     totalGastado = gastosParaResumen,
                     totalNominas = nominasParaResumen,
                     cantidadNominas = cantidadNominasParaResumen,
                     totalAhorro = ahorroParaResumen,
                     gastoNeto = gastoNetoParaResumen,
-                    ingresosNoNomina = ingresosNoNominaParaResumen
+                    ingresosNoNomina = ingresosNoNominaParaResumen,
+                    canDecrement = canDecMonth,
+                    canIncrement = canIncMonth,
+                    onAnterior = onAnterior,
+                    onSiguiente = onSiguiente,
+                    onFechaClick = { showSeleccionarMesDialog = true }
                 )
-            }
-
-            // Selector interactivo por Mes y Año (Spinboxes con límites min/max)
-            if (gastos.isNotEmpty()) {
-                item {
-                    MonthYearSpinboxSelector(
-                        mesSeleccionado = mesSeleccionado,
-                        resumenPorMeses = resumenPorMeses,
-                        onMesChange = { nuevoMes -> mesSeleccionado = nuevoMes }
-                    )
-                }
             }
 
             // Cabecera de la sección de movimientos
@@ -780,6 +824,18 @@ fun HomeScreen(viewModel: GastosViewModel) {
             onDismiss = { gastoParaModificarCategoria = null }
         )
     }
+
+    // Diálogo para seleccionar mes o quitar filtro de periodo
+    if (showSeleccionarMesDialog) {
+        SeleccionarMesDialog(
+            mesSeleccionado = mesSeleccionado,
+            resumenPorMeses = resumenPorMeses,
+            onSeleccionarMes = { nuevoMes ->
+                mesSeleccionado = nuevoMes
+            },
+            onDismiss = { showSeleccionarMesDialog = false }
+        )
+    }
 }
 
 /**
@@ -794,7 +850,12 @@ fun ResumenFinancieroCard(
     cantidadNominas: Int = 0,
     totalAhorro: Double = 0.0,
     gastoNeto: Double = totalGastado,
-    ingresosNoNomina: Double = 0.0
+    ingresosNoNomina: Double = 0.0,
+    canDecrement: Boolean = false,
+    canIncrement: Boolean = false,
+    onAnterior: () -> Unit = {},
+    onSiguiente: () -> Unit = {},
+    onFechaClick: () -> Unit = {}
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     var showCalculoGastoNeto by remember { mutableStateOf(false) }
@@ -813,24 +874,72 @@ fun ResumenFinancieroCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Título del periodo / mes
+            // Cabecera interactiva con filtro de fecha: botón anterior, selector y botón siguiente
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = titulo,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                IconButton(
+                    onClick = onAnterior,
+                    enabled = canDecrement,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = "Periodo anterior",
+                        tint = if (canDecrement) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.3f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Surface(
+                    onClick = onFechaClick,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = titulo,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Cambiar mes o ver todos",
+                            tint = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onSiguiente,
+                    enabled = canIncrement,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Periodo siguiente",
+                        tint = if (canIncrement) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.3f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
@@ -1088,260 +1197,274 @@ private fun MetricaResumenItem(
 }
 
 /**
- * Componente interactivo con 2 spinboxes (Mes y Año) que limitan la navegación
- * entre el mes más reciente y el más antiguo del conjunto de datos.
+ * Diálogo para seleccionar un mes concreto o quitar el filtro y ver todos los meses.
  */
 @Composable
-fun MonthYearSpinboxSelector(
+fun SeleccionarMesDialog(
     mesSeleccionado: String,
     resumenPorMeses: List<ResumenMes>,
-    onMesChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onSeleccionarMes: (String) -> Unit,
+    onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val limites = remember(resumenPorMeses) {
         FiltroMesAnioHelper.obtenerLimites(resumenPorMeses.map { it.mesKey })
-    } ?: return
+    }
 
-    val (min, max) = limites
-    val (minYear, minMonth) = min
-    val (maxYear, maxMonth) = max
+    val minYear = limites?.first?.first ?: 2024
+    val minMonth = limites?.first?.second ?: 1
+    val maxYear = limites?.second?.first ?: 2026
+    val maxMonth = limites?.second?.second ?: 12
 
     val isTodos = mesSeleccionado == "TODOS"
-    val (currentYear, currentMonth) = remember(mesSeleccionado, maxYear, maxMonth) {
+    val yearInicial = remember(mesSeleccionado, maxYear) {
         if (!isTodos && mesSeleccionado.contains("-")) {
-            val parts = mesSeleccionado.split("-")
-            val y = parts.getOrNull(0)?.toIntOrNull() ?: maxYear
-            val m = parts.getOrNull(1)?.toIntOrNull() ?: maxMonth
-            Pair(y, m)
+            mesSeleccionado.split("-")[0].toIntOrNull()?.coerceIn(minYear, maxYear) ?: maxYear
         } else {
-            Pair(maxYear, maxMonth)
+            maxYear
         }
     }
+    var dialogYear by remember { mutableStateOf(yearInicial) }
 
-    var showMonthMenu by remember { mutableStateOf(false) }
-    var showYearMenu by remember { mutableStateOf(false) }
-
-    val canDecMonth = if (isTodos) true else FiltroMesAnioHelper.puedeRetrocederMes(currentYear, currentMonth, minYear, minMonth)
-    val canIncMonth = if (isTodos) true else FiltroMesAnioHelper.puedeAvanzarMes(currentYear, currentMonth, maxYear, maxMonth)
-
-    val canDecYear = FiltroMesAnioHelper.puedeRetrocederAno(currentYear, minYear)
-    val canIncYear = FiltroMesAnioHelper.puedeAvanzarAno(currentYear, maxYear)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Spinbox de Mes
-        SpinboxItem(
-            title = if (isTodos) "Todos los meses" else FiltroMesAnioHelper.nombreMes(currentMonth),
-            canDecrement = canDecMonth,
-            canIncrement = canIncMonth,
-            onDecrement = {
-                if (isTodos) {
-                    onMesChange(FiltroMesAnioHelper.formatoMesKey(maxYear, maxMonth))
-                } else {
-                    val (y, m) = FiltroMesAnioHelper.anteriorMes(currentYear, currentMonth, minYear, minMonth)
-                    onMesChange(FiltroMesAnioHelper.formatoMesKey(y, m))
-                }
-            },
-            onIncrement = {
-                if (isTodos) {
-                    onMesChange(FiltroMesAnioHelper.formatoMesKey(maxYear, maxMonth))
-                } else {
-                    val (y, m) = FiltroMesAnioHelper.siguienteMes(currentYear, currentMonth, maxYear, maxMonth)
-                    onMesChange(FiltroMesAnioHelper.formatoMesKey(y, m))
-                }
-            },
-            onTitleClick = { showMonthMenu = true },
-            modifier = Modifier.weight(1.35f),
-            menuContent = {
-                DropdownMenu(
-                    expanded = showMonthMenu,
-                    onDismissRequest = { showMonthMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Todos los meses",
-                                fontWeight = if (isTodos) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isTodos) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        onClick = {
-                            onMesChange("TODOS")
-                            showMonthMenu = false
-                        }
-                    )
-                    HorizontalDivider()
-                    val mesesRango = FiltroMesAnioHelper.rangoMesesParaAno(currentYear, minYear, minMonth, maxYear, maxMonth)
-                    for (m in mesesRango) {
-                        val mesKey = FiltroMesAnioHelper.formatoMesKey(currentYear, m)
-                        val resumen = resumenPorMeses.firstOrNull { it.mesKey == mesKey }
-                        val isSelected = !isTodos && currentMonth == m
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = FiltroMesAnioHelper.nombreMes(m),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (resumen != null) {
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Text(
-                                            text = "-${currencyFormat.format(resumen.totalGastos)}",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.outline
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = {
-                                onMesChange(mesKey)
-                                showMonthMenu = false
-                            }
-                        )
-                    }
-                }
-            }
-        )
-
-        // Spinbox de Año
-        SpinboxItem(
-            title = "$currentYear",
-            canDecrement = canDecYear,
-            canIncrement = canIncYear,
-            onDecrement = {
-                val (y, m) = FiltroMesAnioHelper.cambiarAno(currentYear - 1, currentMonth, minYear, minMonth, maxYear, maxMonth)
-                onMesChange(FiltroMesAnioHelper.formatoMesKey(y, m))
-            },
-            onIncrement = {
-                val (y, m) = FiltroMesAnioHelper.cambiarAno(currentYear + 1, currentMonth, minYear, minMonth, maxYear, maxMonth)
-                onMesChange(FiltroMesAnioHelper.formatoMesKey(y, m))
-            },
-            onTitleClick = { showYearMenu = true },
-            modifier = Modifier.weight(1f),
-            menuContent = {
-                DropdownMenu(
-                    expanded = showYearMenu,
-                    onDismissRequest = { showYearMenu = false }
-                ) {
-                    for (y in maxYear downTo minYear) {
-                        val isSelected = currentYear == y
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "$y",
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            onClick = {
-                                val (_, m) = FiltroMesAnioHelper.cambiarAno(y, currentMonth, minYear, minMonth, maxYear, maxMonth)
-                                onMesChange(FiltroMesAnioHelper.formatoMesKey(y, m))
-                                showYearMenu = false
-                            }
-                        )
-                    }
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun SpinboxItem(
-    title: String,
-    canDecrement: Boolean,
-    canIncrement: Boolean,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-    modifier: Modifier = Modifier,
-    onTitleClick: (() -> Unit)? = null,
-    menuContent: (@Composable () -> Unit)? = null
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(
-                onClick = onDecrement,
-                enabled = canDecrement,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ChevronLeft,
-                    contentDescription = "Anterior",
-                    tint = if (canDecrement) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
-                    .then(
-                        if (onTitleClick != null) Modifier.clickable { onTitleClick() }
-                        else Modifier
-                    )
-                    .padding(vertical = 4.dp, horizontal = 2.dp),
-                contentAlignment = Alignment.Center
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
                     )
-                    if (menuContent != null) {
-                        Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = "Seleccionar Periodo",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar",
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Opción para quitar el filtro y dejar todos los meses
+                Surface(
+                    onClick = {
+                        onSeleccionarMes("TODOS")
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isTodos) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(
+                        if (isTodos) 1.5.dp else 1.dp,
+                        if (isTodos) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = if (isTodos) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Todos los meses",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (isTodos) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Quitar filtro y ver todos los movimientos",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                        if (isTodos) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Seleccionado",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                // Selector de año con flechas anterior / siguiente
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val canDecYear = dialogYear > minYear
+                    val canIncYear = dialogYear < maxYear
+
+                    IconButton(
+                        onClick = { if (canDecYear) dialogYear-- },
+                        enabled = canDecYear,
+                        modifier = Modifier.size(36.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Default.ChevronLeft,
+                            contentDescription = "Año anterior",
+                            tint = if (canDecYear) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = "$dialogYear",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { if (canIncYear) dialogYear++ },
+                        enabled = canIncYear,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Año siguiente",
+                            tint = if (canIncYear) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                menuContent?.invoke()
-            }
 
-            IconButton(
-                onClick = onIncrement,
-                enabled = canIncrement,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Siguiente",
-                    tint = if (canIncrement) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    modifier = Modifier.size(20.dp)
-                )
+                // Cuadrícula interactiva de los 12 meses
+                val mesesValidos = FiltroMesAnioHelper.rangoMesesParaAno(dialogYear, minYear, minMonth, maxYear, maxMonth)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (fila in 0..3) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (col in 0..2) {
+                                val m = fila * 3 + col + 1 // 1..12
+                                val mesKey = FiltroMesAnioHelper.formatoMesKey(dialogYear, m)
+                                val isValido = m in mesesValidos
+                                val isSelected = !isTodos && mesSeleccionado == mesKey
+                                val resumen = resumenPorMeses.firstOrNull { it.mesKey == mesKey }
+
+                                Surface(
+                                    onClick = {
+                                        if (isValido) {
+                                            onSeleccionarMes(mesKey)
+                                            onDismiss()
+                                        }
+                                    },
+                                    enabled = isValido,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = when {
+                                        isSelected -> MaterialTheme.colorScheme.primary
+                                        isValido -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                                    },
+                                    border = BorderStroke(
+                                        if (isSelected) 1.5.dp else 0.5.dp,
+                                        when {
+                                            isSelected -> MaterialTheme.colorScheme.primary
+                                            isValido -> MaterialTheme.colorScheme.outlineVariant
+                                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                        }
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = FiltroMesAnioHelper.nombreMes(m),
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 12.sp,
+                                            color = when {
+                                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                isValido -> MaterialTheme.colorScheme.onSurface
+                                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (resumen != null) {
+                                            Text(
+                                                text = "-${currencyFormat.format(resumen.totalGastos)}",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        } else if (isValido) {
+                                            Text(
+                                                text = "0 €",
+                                                fontSize = 9.5.sp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                                maxLines = 1
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "—",
+                                                fontSize = 9.5.sp,
+                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        }
-    }
+        },
+        confirmButton = {}
+    )
 }
 
 fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {

@@ -36,6 +36,12 @@ class PalabrasClaveTest {
         val palabrasDonaciones = GastosViewModel.obtenerPalabrasPorDefecto("Donaciones", esGasto = true)
         assertTrue(palabrasDonaciones.contains("donacion"))
         assertTrue(palabrasDonaciones.contains("ong"))
+
+        val palabrasRopa = GastosViewModel.obtenerPalabrasPorDefecto("Ropa", esGasto = true)
+        assertTrue(palabrasRopa.contains("ropa"))
+        assertTrue(palabrasRopa.contains("zara"))
+        assertTrue(palabrasRopa.contains("stradivarius"))
+        assertTrue(palabrasRopa.contains("calzado"))
     }
 
     @Test
@@ -71,6 +77,8 @@ class PalabrasClaveTest {
         assertEquals("Restaurante", CsvValidator.inferirCategoria("Cena McDonalds"))
         assertEquals("Internet", CsvValidator.inferirCategoria("Recibo Digi Fibra"))
         assertEquals("Donaciones", CsvValidator.inferirCategoria("Aportación Cruz Roja"))
+        assertEquals("Ropa", CsvValidator.inferirCategoria("Compra Zara Moda"))
+        assertEquals("Ropa", CsvValidator.inferirCategoria("Stradivarius Online"))
         assertEquals("Otros", CsvValidator.inferirCategoria("Concepto desconocido xyz"))
 
         assertEquals("Nómina", CsvValidator.inferirCategoriaIngreso("Nomina Empresa SL"))

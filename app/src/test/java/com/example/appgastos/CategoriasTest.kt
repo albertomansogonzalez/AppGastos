@@ -7,6 +7,7 @@ import com.example.appgastos.ui.screens.iconoCategoria
 import com.example.appgastos.ui.viewmodel.GastosViewModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -26,6 +27,7 @@ class CategoriasTest {
         assertTrue(defaultGastos.contains("Internet"))
         assertTrue(defaultGastos.contains("Donaciones"))
         assertTrue(defaultGastos.contains("Restaurante"))
+        assertTrue(defaultGastos.contains("Ropa"))
     }
 
     @Test
@@ -39,6 +41,9 @@ class CategoriasTest {
         assertEquals(Icons.Default.VolunteerActivism, iconoCategoria("ONG"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Restaurante"))
         assertEquals(Icons.Default.Restaurant, iconoCategoria("Bar"))
+        assertEquals(Icons.Default.Checkroom, iconoCategoria("Ropa"))
+        assertEquals(Icons.Default.Checkroom, iconoCategoria("calzado"))
+        assertEquals(Icons.Default.Checkroom, iconoCategoria("vestir"))
         assertEquals(ManzanaIcon, iconoCategoria("Alimentación"))
         assertEquals(ManzanaIcon, iconoCategoria("comida"))
     }
@@ -53,5 +58,6 @@ class CategoriasTest {
         assertEquals(Color(0xFF0D9488), colorCategoria("Ahorro"))
         assertEquals(Color(0xFFE53935), colorCategoria("Alimentación"))
         assertEquals(Color(0xFF0284C7), colorCategoria("Transporte"))
+        assertEquals(Color(0xFFC026D3), colorCategoria("Ropa"))
     }
 }

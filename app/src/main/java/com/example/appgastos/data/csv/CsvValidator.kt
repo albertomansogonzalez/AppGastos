@@ -329,8 +329,13 @@ object CsvValidator {
             lower.contains("metro") || lower.contains("renfe") || lower.contains("uber") || lower.contains("cabify") ||
             lower.contains("taxi") || lower.contains("peaje") || lower.contains("transporte") -> "Transporte"
 
-            lower.contains("bershka") || lower.contains("zara") || lower.contains("pull") ||
-            lower.contains("stradivarius") || lower.contains("decathlon") || lower.contains("steam") ||
+            lower.contains("ropa") || lower.contains("moda") || lower.contains("vestir") ||
+            lower.contains("zara") || lower.contains("pull") || lower.contains("stradivarius") ||
+            lower.contains("bershka") || lower.contains("mango") || lower.contains("h&m") ||
+            lower.contains("primark") || lower.contains("shein") || lower.contains("calzado") ||
+            lower.contains("zapato") -> "Ropa"
+
+            lower.contains("decathlon") || lower.contains("steam") ||
             lower.contains("cine") || lower.contains("netflix") || lower.contains("spotify") ||
             lower.contains("hbo") || lower.contains("ocio") || lower.contains("juego") ||
             lower.contains("guardian") -> "Ocio"

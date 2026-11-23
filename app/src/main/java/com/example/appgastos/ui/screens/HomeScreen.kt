@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -101,7 +102,7 @@ enum class CriterioOrden {
     CATEGORIA
 }
 
-val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Regalo", "Donaciones", "Ahorro", "Otros")
+val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
 val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Regalo", "Ahorro", "Otros")
 
 // Tipos MIME exclusivos para ficheros CSV
@@ -1487,6 +1488,7 @@ fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {
     if (cat.contains("restauran") || cat.contains("bar") || cat.contains("cafeter") || cat.contains("cenas") || cat.contains("comidas fuera")) return Color(0xFFE11D48)
     if (cat.contains("internet") || cat.contains("fibra") || cat.contains("wifi")) return Color(0xFF2563EB)
     if (cat.contains("regalo")) return Color(0xFFEC4899)
+    if (cat.contains("ropa") || cat.contains("vestir") || cat.contains("moda") || cat.contains("calzado") || cat.contains("zapato")) return Color(0xFFC026D3)
     if (cat.contains("donacion") || cat.contains("donación") || cat.contains("donativo") || cat.contains("ong")) return Color(0xFF14B8A6)
     if (cat.contains("aliment") || cat.contains("comida") || cat.contains("supermerc")) return Color(0xFFE53935)
     if (cat.contains("transporte")) return Color(0xFF0284C7)
@@ -2156,6 +2158,9 @@ fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
     }
     if (cat.contains("regalo")) {
         return Icons.Default.CardGiftcard
+    }
+    if (cat.contains("ropa") || cat.contains("vestir") || cat.contains("moda") || cat.contains("calzado") || cat.contains("zapato")) {
+        return Icons.Default.Checkroom
     }
     if (cat.contains("internet") || cat.contains("fibra") || cat.contains("wifi")) {
         return Icons.Default.Wifi

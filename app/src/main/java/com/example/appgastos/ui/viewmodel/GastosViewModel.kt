@@ -38,6 +38,7 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Hogar",
             "Internet",
             "Ocio",
+            "Ropa",
             "Regalo",
             "Donaciones",
             "Ahorro",
@@ -61,7 +62,8 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Donaciones" to listOf("donacion", "donación", "donativo", "cruz roja", "unicef", "acnur", "ong"),
             "Alimentación" to listOf("mercadona", "carrefour", "lidl", "dia", "alcampo", "supermercado", "alimento", "comida", "panaderia"),
             "Transporte" to listOf("metro", "renfe", "uber", "cabify", "taxi", "peaje", "transporte"),
-            "Ocio" to listOf("bershka", "zara", "pull", "stradivarius", "decathlon", "steam", "cine", "netflix", "spotify", "hbo", "ocio", "juego", "guardian"),
+            "Ocio" to listOf("decathlon", "steam", "cine", "netflix", "spotify", "hbo", "ocio", "juego", "guardian"),
+            "Ropa" to listOf("ropa", "zara", "pull", "stradivarius", "bershka", "mango", "h&m", "primark", "shein", "calzado", "zapato", "vestir", "moda"),
             "Hogar" to listOf("luz", "agua", "gas", "iberdrola", "endesa", "naturgy", "alquiler", "comunidad", "leroy", "ikea", "hogar"),
             "Otros" to emptyList()
         )

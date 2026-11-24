@@ -38,6 +38,14 @@ class CategoriasTest {
     }
 
     @Test
+    fun testAhorroNoEstaEnDefaultIngresosPeroSiEnGastos() {
+        val defaultIngresos = GastosViewModel.DEFAULT_CATEGORIAS_INGRESO
+        assertFalse(defaultIngresos.contains("Ahorro"))
+        val defaultGastos = GastosViewModel.DEFAULT_CATEGORIAS_GASTO
+        assertTrue(defaultGastos.contains("Ahorro"))
+    }
+
+    @Test
     fun testIconosParaNuevasCategorias() {
         assertEquals(Icons.Default.LocalGasStation, iconoCategoria("Gasolina"))
         assertEquals(Icons.Default.LocalGasStation, iconoCategoria("gasoil"))

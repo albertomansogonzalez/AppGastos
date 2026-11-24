@@ -360,7 +360,6 @@ object CsvValidator {
             }
         }
         return when {
-            lower.contains("ahorro") || lower.contains("hucha") -> "Ahorro"
             lower.contains("nomina") || lower.contains("salario") || lower.contains("sueldo") -> "Nómina"
             lower.contains("bizum") -> "Bizum"
             lower.contains("transferencia") || lower.contains("traspaso") || lower.contains("abono") -> "Transferencia"

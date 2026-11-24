@@ -49,7 +49,6 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Bizum",
             "Transferencia",
             "Devolución",
-            "Ahorro",
             "Otros"
         )
         val DEFAULT_PALABRAS_GASTO: Map<String, List<String>> = mapOf(
@@ -71,7 +70,6 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             "Bizum" to listOf("bizum"),
             "Transferencia" to listOf("transferencia", "traspaso", "abono"),
             "Devolución" to listOf("devolucion", "reembolso"),
-            "Ahorro" to listOf("ahorro", "hucha"),
             "Otros" to emptyList()
         )
         private const val KEY_CATEGORIAS_GASTO = "pref_categorias_gasto"
@@ -165,11 +163,11 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private fun cargarCategoriasIngreso(): List<String> {
         val raw = prefs.getString(KEY_CATEGORIAS_INGRESO, null) ?: return DEFAULT_CATEGORIAS_INGRESO
         val list = raw.split(DELIMITER).map { it.trim() }.filter { it.isNotEmpty() }
-            .filterNot { it.equals("Regalo", ignoreCase = true) }
+            .filterNot { it.equals("Regalo", ignoreCase = true) || it.equals("Ahorro", ignoreCase = true) }
         if (list.isEmpty()) return DEFAULT_CATEGORIAS_INGRESO
-        val teniaRegalo = raw.contains("Regalo", ignoreCase = true)
+        val teniaObsoleta = raw.contains("Regalo", ignoreCase = true) || raw.contains("Ahorro", ignoreCase = true)
         val faltantes = DEFAULT_CATEGORIAS_INGRESO.filter { def -> list.none { it.equals(def, ignoreCase = true) } }
-        return if (faltantes.isNotEmpty() || teniaRegalo) {
+        return if (faltantes.isNotEmpty() || teniaObsoleta) {
             val unidas = (list.filterNot { it.equals("Otros", ignoreCase = true) } + faltantes.filterNot { it.equals("Otros", ignoreCase = true) } + listOf("Otros")).distinct()
             prefs.edit().putString(KEY_CATEGORIAS_INGRESO, unidas.joinToString(DELIMITER)).apply()
             unidas

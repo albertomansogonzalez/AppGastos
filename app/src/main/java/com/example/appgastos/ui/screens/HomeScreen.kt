@@ -114,7 +114,7 @@ enum class CriterioOrden {
 }
 
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
-val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Ahorro", "Otros")
+val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Otros")
 
 // Tipos MIME exclusivos para ficheros CSV
 val csvMimeTypes = arrayOf(

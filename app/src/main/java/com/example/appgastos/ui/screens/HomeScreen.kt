@@ -142,6 +142,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showConfigCategoriasDialog by remember { mutableStateOf(false) }
     var showSeleccionarMesDialog by remember { mutableStateOf(false) }
     var showDiagramaCategoriasDialog by remember { mutableStateOf(false) }
+    var showSumaGastosDialog by remember { mutableStateOf(false) }
     var gastoParaModificarCategoria by remember { mutableStateOf<Gasto?>(null) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
     var inicializadoAlMasReciente by remember { mutableStateOf(false) }
@@ -527,7 +528,13 @@ fun HomeScreen(viewModel: GastosViewModel) {
                         )
                         FilterChip(
                             selected = filtroTipo == "GASTOS",
-                            onClick = { filtroTipo = "GASTOS" },
+                            onClick = {
+                                if (filtroTipo == "GASTOS") {
+                                    showSumaGastosDialog = true
+                                } else {
+                                    filtroTipo = "GASTOS"
+                                }
+                            },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.TrendingDown,
@@ -890,6 +897,16 @@ fun HomeScreen(viewModel: GastosViewModel) {
             todosLosMovimientos = gastos,
             periodoTexto = textoPeriodoFecha,
             onDismiss = { showDiagramaCategoriasDialog = false }
+        )
+    }
+
+    // Diálogo emergente con la suma de los gastos al hacer clic de nuevo en el filtro "Gastos"
+    if (showSumaGastosDialog) {
+        SumaGastosDialog(
+            gastos = gastosFiltradosPorTipo,
+            todosLosMovimientos = gastos,
+            periodoTexto = textoPeriodoFecha,
+            onDismiss = { showSumaGastosDialog = false }
         )
     }
 }
@@ -2266,6 +2283,192 @@ fun agruparGastosPorCategoria(
         }
         .filter { it.totalMonto > 0.0 }
         .sortedByDescending { it.totalMonto }
+}
+
+data class SumaGastosResumen(
+    val totalGastos: Double,
+    val totalDescuentoBizums: Double,
+    val totalNeto: Double,
+    val cantidad: Int
+)
+
+fun calcularSumaGastos(
+    gastos: List<Gasto>,
+    todosLosMovimientos: List<Gasto>
+): SumaGastosResumen {
+    val totalGastos = gastos.sumOf { it.monto }
+    val totalBizums = gastos.sumOf { g ->
+        if (!g.esIngreso && g.bizumsEnlazados.isNotEmpty()) {
+            todosLosMovimientos.filter { it.id in g.bizumsEnlazados }.sumOf { it.monto }
+        } else {
+            0.0
+        }
+    }
+    val totalNeto = maxOf(0.0, totalGastos - totalBizums)
+    return SumaGastosResumen(
+        totalGastos = totalGastos,
+        totalDescuentoBizums = totalBizums,
+        totalNeto = totalNeto,
+        cantidad = gastos.size
+    )
+}
+
+@Composable
+fun SumaGastosDialog(
+    gastos: List<Gasto>,
+    todosLosMovimientos: List<Gasto>,
+    periodoTexto: String,
+    onDismiss: () -> Unit
+) {
+    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val resumen = remember(gastos, todosLosMovimientos) {
+        calcularSumaGastos(gastos, todosLosMovimientos)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.TrendingDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = "Suma de Gastos",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Etiqueta del periodo seleccionado
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Text(
+                        text = periodoTexto,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                // Recuadro con el total
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp, horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (resumen.totalDescuentoBizums > 0.0) {
+                            Text(
+                                text = "Gasto Neto",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = currencyFormat.format(resumen.totalNeto),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(
+                                text = "Total Gastos",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = currencyFormat.format(resumen.totalGastos),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
+                // Desglose si hay bizums con descuento
+                if (resumen.totalDescuentoBizums > 0.0) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Gastos brutos:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = currencyFormat.format(resumen.totalGastos),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Descuento Bizums:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = "-${currencyFormat.format(resumen.totalDescuentoBizums)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF047857)
+                            )
+                        }
+                    }
+                }
+
+                // Cantidad de movimientos
+                Text(
+                    text = if (resumen.cantidad == 1) "1 movimiento de gasto" else "${resumen.cantidad} movimientos de gasto",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar")
+            }
+        }
+    )
 }
 
 @Composable

@@ -3,6 +3,7 @@ package com.example.appgastos
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.screens.agruparGastosPorCategoria
+import com.example.appgastos.ui.screens.calcularSumaGastos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,5 +84,44 @@ class DiagramaCategoriasTest {
         assertEquals(50.0, resultado[0].totalMonto, 0.001)
         assertEquals(100.0f, resultado[0].porcentaje, 0.01f)
         assertEquals(2, resultado[0].cantidad)
+    }
+
+    @Test
+    fun testCalcularSumaGastosVacio() {
+        val resumen = calcularSumaGastos(emptyList(), emptyList())
+        assertEquals(0.0, resumen.totalGastos, 0.001)
+        assertEquals(0.0, resumen.totalDescuentoBizums, 0.001)
+        assertEquals(0.0, resumen.totalNeto, 0.001)
+        assertEquals(0, resumen.cantidad)
+    }
+
+    @Test
+    fun testCalcularSumaGastosSinBizums() {
+        val g1 = Gasto(id = 1L, concepto = "Compra", monto = 75.5, categoria = "Alimentación", fecha = 1000L, tipo = TipoTransaccion.GASTO)
+        val g2 = Gasto(id = 2L, concepto = "Gasolina", monto = 40.0, categoria = "Gasolina", fecha = 2000L, tipo = TipoTransaccion.GASTO)
+
+        val gastos = listOf(g1, g2)
+        val resumen = calcularSumaGastos(gastos, gastos)
+
+        assertEquals(115.5, resumen.totalGastos, 0.001)
+        assertEquals(0.0, resumen.totalDescuentoBizums, 0.001)
+        assertEquals(115.5, resumen.totalNeto, 0.001)
+        assertEquals(2, resumen.cantidad)
+    }
+
+    @Test
+    fun testCalcularSumaGastosConBizums() {
+        val bizum = Gasto(id = 10L, concepto = "Bizum cena", monto = 30.0, categoria = "Bizum", fecha = 1500L, tipo = TipoTransaccion.INGRESO)
+        val g1 = Gasto(id = 1L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", fecha = 1000L, tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(10L))
+        val g2 = Gasto(id = 2L, concepto = "Cine", monto = 20.0, categoria = "Ocio", fecha = 2000L, tipo = TipoTransaccion.GASTO)
+
+        val todos = listOf(g1, g2, bizum)
+        val gastos = listOf(g1, g2)
+        val resumen = calcularSumaGastos(gastos, todos)
+
+        assertEquals(100.0, resumen.totalGastos, 0.001)
+        assertEquals(30.0, resumen.totalDescuentoBizums, 0.001)
+        assertEquals(70.0, resumen.totalNeto, 0.001)
+        assertEquals(2, resumen.cantidad)
     }
 }

@@ -35,6 +35,12 @@ data class Gasto(
 ) {
     val esIngreso: Boolean get() = tipo == TipoTransaccion.INGRESO
 
+    val esBizum: Boolean get() = esIngreso && (
+        categoria.equals("Bizum", ignoreCase = true) ||
+        concepto.contains("bizum", ignoreCase = true) ||
+        (descripcion ?: "").contains("bizum", ignoreCase = true)
+    )
+
     val esNomina: Boolean get() {
         val cat = categoria.lowercase().trim()
         val con = concepto.lowercase().trim()
@@ -187,12 +193,34 @@ data class Gasto(
 
             return movimientos.filter { item ->
                 item.id != movimiento.id &&
-                item.esIngreso &&
-                (item.categoria.equals("Bizum", ignoreCase = true) ||
-                 item.concepto.contains("bizum", ignoreCase = true) ||
-                 (item.descripcion ?: "").contains("bizum", ignoreCase = true)) &&
+                item.esBizum &&
                 item.fecha in fechaDesde..fechaHasta
             }.sortedByDescending { it.fecha }
+        }
+
+        /**
+         * Obtiene la lista de ingresos Bizum del periodo que no se encuentran enlazados
+         * a ningún gasto de [todosLosMovimientos].
+         */
+        fun buscarBizumsNoEnlazados(
+            movimientosDelPeriodo: List<Gasto>,
+            todosLosMovimientos: List<Gasto>
+        ): List<Gasto> {
+            val bizumsEnlazadosIds = todosLosMovimientos
+                .filter { !it.esIngreso }
+                .flatMap { it.bizumsEnlazados }
+                .toSet()
+            return movimientosDelPeriodo.filter { it.esBizum && it.id !in bizumsEnlazadosIds }
+        }
+
+        /**
+         * Calcula la suma total en euros de los ingresos Bizum del periodo no enlazados a ningún gasto.
+         */
+        fun calcularSumaBizumsNoEnlazados(
+            movimientosDelPeriodo: List<Gasto>,
+            todosLosMovimientos: List<Gasto>
+        ): Double {
+            return buscarBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos).sumOf { it.monto }
         }
 
         /**

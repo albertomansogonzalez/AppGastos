@@ -124,4 +124,46 @@ class DiagramaCategoriasTest {
         assertEquals(70.0, resumen.totalNeto, 0.001)
         assertEquals(2, resumen.cantidad)
     }
+
+    @Test
+    fun testEsBizumDetectaCorrectamente() {
+        val bizumCat = Gasto(id = 1L, concepto = "De Juan", monto = 15.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizumCon = Gasto(id = 2L, concepto = "Bizum cena", monto = 25.0, categoria = "Otros", tipo = TipoTransaccion.INGRESO)
+        val gastoBizum = Gasto(id = 3L, concepto = "Bizum cena", monto = 25.0, categoria = "Bizum", tipo = TipoTransaccion.GASTO)
+        val nomina = Gasto(id = 4L, concepto = "Nómina", monto = 1500.0, categoria = "Nómina", tipo = TipoTransaccion.INGRESO)
+
+        assertTrue(bizumCat.esBizum)
+        assertTrue(bizumCon.esBizum)
+        org.junit.Assert.assertFalse(gastoBizum.esBizum)
+        org.junit.Assert.assertFalse(nomina.esBizum)
+    }
+
+    @Test
+    fun testCalcularSumaBizumsNoEnlazados() {
+        val bizum1 = Gasto(id = 10L, concepto = "Bizum cena", monto = 30.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizum2 = Gasto(id = 11L, concepto = "Bizum cine", monto = 15.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val bizum3 = Gasto(id = 12L, concepto = "Bizum taxi", monto = 10.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+
+        // Gasto que enlaza solo a bizum1 (30€)
+        val gasto = Gasto(id = 1L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(10L))
+
+        val todos = listOf(gasto, bizum1, bizum2, bizum3)
+        val periodo = listOf(gasto, bizum1, bizum2, bizum3)
+
+        val noEnlazados = Gasto.buscarBizumsNoEnlazados(periodo, todos)
+        assertEquals(2, noEnlazados.size)
+        // bizum2 (15€) y bizum3 (10€) no están enlazados -> Total = 25€
+        val sumaNoEnlazados = Gasto.calcularSumaBizumsNoEnlazados(periodo, todos)
+        assertEquals(25.0, sumaNoEnlazados, 0.001)
+    }
+
+    @Test
+    fun testCalcularSumaBizumsNoEnlazadosCuandoTodosEstanEnlazados() {
+        val bizum1 = Gasto(id = 10L, concepto = "Bizum cena", monto = 30.0, categoria = "Bizum", tipo = TipoTransaccion.INGRESO)
+        val gasto = Gasto(id = 1L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(10L))
+
+        val todos = listOf(gasto, bizum1)
+        val sumaNoEnlazados = Gasto.calcularSumaBizumsNoEnlazados(todos, todos)
+        assertEquals(0.0, sumaNoEnlazados, 0.001)
+    }
 }

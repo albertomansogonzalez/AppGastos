@@ -895,6 +895,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
         DiagramaCategoriasDialog(
             gastos = gastosFiltradosPorTipo,
             todosLosMovimientos = gastos,
+            movimientosDelPeriodo = gastosDelMes,
             periodoTexto = textoPeriodoFecha,
             onDismiss = { showDiagramaCategoriasDialog = false }
         )
@@ -905,6 +906,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
         SumaGastosDialog(
             gastos = gastosFiltradosPorTipo,
             todosLosMovimientos = gastos,
+            movimientosDelPeriodo = gastosDelMes,
             periodoTexto = textoPeriodoFecha,
             onDismiss = { showSumaGastosDialog = false }
         )
@@ -2317,12 +2319,16 @@ fun calcularSumaGastos(
 fun SumaGastosDialog(
     gastos: List<Gasto>,
     todosLosMovimientos: List<Gasto>,
+    movimientosDelPeriodo: List<Gasto> = todosLosMovimientos,
     periodoTexto: String,
     onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val resumen = remember(gastos, todosLosMovimientos) {
         calcularSumaGastos(gastos, todosLosMovimientos)
+    }
+    val sumaBizumsNoEnlazados = remember(movimientosDelPeriodo, todosLosMovimientos) {
+        Gasto.calcularSumaBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos)
     }
 
     AlertDialog(
@@ -2455,6 +2461,37 @@ fun SumaGastosDialog(
                     }
                 }
 
+                // Nota si hay Bizums sin enlazar
+                if (sumaBizumsNoEnlazados > 0.0) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Faltan ${currencyFormat.format(sumaBizumsNoEnlazados)} en bizums por enlazar",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+
                 // Cantidad de movimientos
                 Text(
                     text = if (resumen.cantidad == 1) "1 movimiento de gasto" else "${resumen.cantidad} movimientos de gasto",
@@ -2475,6 +2512,7 @@ fun SumaGastosDialog(
 fun DiagramaCategoriasDialog(
     gastos: List<Gasto>,
     todosLosMovimientos: List<Gasto>,
+    movimientosDelPeriodo: List<Gasto> = todosLosMovimientos,
     periodoTexto: String,
     onDismiss: () -> Unit
 ) {
@@ -2484,6 +2522,9 @@ fun DiagramaCategoriasDialog(
     }
     val totalGlobal = remember(items) { items.sumOf { it.totalMonto } }
     val cantidadTotalGastos = remember(gastos) { gastos.size }
+    val sumaBizumsNoEnlazados = remember(movimientosDelPeriodo, todosLosMovimientos) {
+        Gasto.calcularSumaBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos)
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2565,6 +2606,39 @@ fun DiagramaCategoriasDialog(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
+
+                // Nota informativa si hay Bizums pendientes de enlazar en el periodo
+                if (sumaBizumsNoEnlazados > 0.0) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Faltan ${currencyFormat.format(sumaBizumsNoEnlazados)} en bizums por enlazar",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
 
                 if (items.isEmpty()) {
                     Box(

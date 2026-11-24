@@ -282,4 +282,84 @@ class EnlazarBizumsTest {
         val gastosDeUnGasto = Gasto.buscarGastosEnlazados(gasto1, todos)
         assertTrue(gastosDeUnGasto.isEmpty())
     }
+
+    @Test
+    fun testBuscarBizumsEnRangoExcluyeBizumsEnlazadosAOtrosGastos() {
+        val gasto1 = Gasto(
+            id = 1L,
+            concepto = "Cena grupo",
+            monto = 60.0,
+            categoria = "Restaurante",
+            fecha = crearFecha(0),
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(10L)
+        )
+
+        val gasto2 = Gasto(
+            id = 2L,
+            concepto = "Comida trabajo",
+            monto = 40.0,
+            categoria = "Restaurante",
+            fecha = crearFecha(1),
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(20L)
+        )
+
+        val bizumDeGasto1 = Gasto(
+            id = 10L,
+            concepto = "Bizum Pedro cena",
+            monto = 20.0,
+            categoria = "Bizum",
+            fecha = crearFecha(0),
+            tipo = TipoTransaccion.INGRESO
+        )
+
+        val bizumDeGasto2 = Gasto(
+            id = 20L,
+            concepto = "Bizum Juan comida",
+            monto = 20.0,
+            categoria = "Bizum",
+            fecha = crearFecha(1),
+            tipo = TipoTransaccion.INGRESO
+        )
+
+        val bizumSinEnlazar = Gasto(
+            id = 30L,
+            concepto = "Bizum Maria suelto",
+            monto = 15.0,
+            categoria = "Bizum",
+            fecha = crearFecha(2),
+            tipo = TipoTransaccion.INGRESO
+        )
+
+        val todos = listOf(gasto1, gasto2, bizumDeGasto1, bizumDeGasto2, bizumSinEnlazar)
+
+        // Al buscar Bizums disponibles para gasto1:
+        // - bizumDeGasto1 (id 10) debe aparecer porque pertenece a este gasto (para poder mantenerlo o desenlazarlo)
+        // - bizumSinEnlazar (id 30) debe aparecer porque no tiene ningún enlace
+        // - bizumDeGasto2 (id 20) NO debe aparecer porque ya está enlazado a otro gasto (gasto2)
+        val paraGasto1 = Gasto.buscarBizumsEnRango(gasto1, todos, 30)
+        assertEquals(2, paraGasto1.size)
+        assertTrue(paraGasto1.any { it.id == 10L })
+        assertTrue(paraGasto1.any { it.id == 30L })
+        assertTrue(paraGasto1.none { it.id == 20L })
+
+        // Al buscar Bizums para un gasto nuevo sin enlaces (gasto3):
+        val gastoNuevo = Gasto(
+            id = 3L,
+            concepto = "Cine",
+            monto = 15.0,
+            categoria = "Ocio",
+            fecha = crearFecha(0),
+            tipo = TipoTransaccion.GASTO
+        )
+        val paraGastoNuevo = Gasto.buscarBizumsEnRango(gastoNuevo, todos, 30)
+        // Solo debe aparecer bizumSinEnlazar (id 30)
+        assertEquals(1, paraGastoNuevo.size)
+        assertEquals(30L, paraGastoNuevo[0].id)
+
+        // Si se deshabilita el filtro soloSinEnlaceAOtro, deben aparecer los 3 bizums
+        val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoNuevo, todos, 30, soloSinEnlaceAOtro = false)
+        assertEquals(3, todosSinFiltro.size)
+    }
 }

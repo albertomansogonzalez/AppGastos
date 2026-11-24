@@ -4337,13 +4337,13 @@ fun EnlazarBizumsDialog(
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
-                                text = "Sin Bizums en este rango",
+                                text = "Sin Bizums disponibles",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "No se encontraron ingresos Bizum en el rango de ±30 días respecto a la fecha del movimiento.",
+                                text = "No se encontraron ingresos Bizum disponibles (sin enlazar a otro gasto) en el rango de ±30 días respecto a la fecha del movimiento.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.outline,
                                 textAlign = TextAlign.Center
@@ -4357,7 +4357,7 @@ fun EnlazarBizumsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Ingresos Bizum encontrados (${bizumsEncontrados.size}):",
+                            text = "Ingresos Bizum disponibles (${bizumsEncontrados.size}):",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

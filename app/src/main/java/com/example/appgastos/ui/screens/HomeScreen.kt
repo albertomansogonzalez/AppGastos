@@ -3811,7 +3811,7 @@ fun ModificarCategoriaDialog(
 
     val bizumsEnRango = remember(gasto, todosLosMovimientos) {
         if (!gasto.esIngreso) {
-            Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+            Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos)
         } else {
             emptyList()
         }
@@ -4142,7 +4142,7 @@ fun ModificarCategoriaDialog(
 }
 
 /**
- * Diálogo para visualizar y enlazar múltiples ingresos de tipo Bizum encontrados en un rango de ±30 días respecto al movimiento seleccionado.
+ * Diálogo para visualizar y enlazar múltiples ingresos de tipo Bizum encontrados en un rango de -10 a +30 días respecto al movimiento seleccionado.
  */
 @Composable
 fun EnlazarBizumsDialog(
@@ -4158,7 +4158,7 @@ fun EnlazarBizumsDialog(
     val (fechaDesde, fechaHasta) = remember(gasto.fecha) {
         val cal = Calendar.getInstance()
         cal.timeInMillis = gasto.fecha
-        cal.add(Calendar.DAY_OF_YEAR, -30)
+        cal.add(Calendar.DAY_OF_YEAR, -10)
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
@@ -4177,7 +4177,7 @@ fun EnlazarBizumsDialog(
     }
 
     val bizumsEncontrados = remember(gasto, todosLosMovimientos) {
-        Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos, 30)
+        Gasto.buscarBizumsEnRango(gasto, todosLosMovimientos)
     }
 
     var bizumsSeleccionadosIds by remember { mutableStateOf(seleccionadosIniciales) }
@@ -4278,7 +4278,7 @@ fun EnlazarBizumsDialog(
                             color = MaterialTheme.colorScheme.outline
                         )
                         Text(
-                            text = "Rango ±30 días: ${dateFormat.format(Date(fechaDesde))} — ${dateFormat.format(Date(fechaHasta))}",
+                            text = "Rango (-10 a +30 días): ${dateFormat.format(Date(fechaDesde))} — ${dateFormat.format(Date(fechaHasta))}",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
@@ -4343,7 +4343,7 @@ fun EnlazarBizumsDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "No se encontraron ingresos Bizum disponibles (sin enlazar y con importe menor o igual al gasto) en el rango de ±30 días respecto a la fecha del movimiento.",
+                                text = "No se encontraron ingresos Bizum disponibles (sin enlazar y con importe menor o igual al gasto) en el rango de -10 a +30 días respecto a la fecha del movimiento.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.outline,
                                 textAlign = TextAlign.Center

@@ -16,7 +16,7 @@ class EnlazarBizumsTest {
     }
 
     @Test
-    fun testBuscarBizumsEnRango30Dias() {
+    fun testBuscarBizumsEnRango10DiasAntes30DiasDespues() {
         val gastoRef = Gasto(
             id = 1,
             concepto = "Cena grupo amigos",
@@ -55,10 +55,10 @@ class EnlazarBizumsTest {
 
         val bizumFueraPasado = Gasto(
             id = 5,
-            concepto = "Bizum antiguo",
+            concepto = "Bizum antiguo -11 días",
             monto = 20.0,
             categoria = "Bizum",
-            fecha = crearFecha(-35),
+            fecha = crearFecha(-11),
             tipo = TipoTransaccion.INGRESO
         )
 
@@ -100,14 +100,14 @@ class EnlazarBizumsTest {
             gastoBizum
         )
 
-        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista, 30)
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista)
 
         assertEquals(3, encontrados.size)
         val ids = encontrados.map { it.id }
         assertTrue(ids.contains(2))
         assertTrue(ids.contains(3))
         assertTrue(ids.contains(4))
-        // No deben estar los que están fuera del rango ni los que no son ingresos bizum
+        // No deben estar los que están fuera del rango (-10 a +30) ni los que no son ingresos bizum
         assertTrue(!ids.contains(5))
         assertTrue(!ids.contains(6))
         assertTrue(!ids.contains(7))
@@ -136,7 +136,7 @@ class EnlazarBizumsTest {
             tipo = TipoTransaccion.INGRESO
         )
 
-        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, listOf(gastoRef, ingresoConDescBizum), 30)
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, listOf(gastoRef, ingresoConDescBizum))
         assertEquals(1, encontrados.size)
         assertEquals(2, encontrados[0].id)
     }
@@ -167,7 +167,7 @@ class EnlazarBizumsTest {
         val bizum2 = Gasto(id = 3, concepto = "Bizum Carlos", monto = 20.0, categoria = "Bizum", fecha = crearFecha(2), tipo = TipoTransaccion.INGRESO)
         val bizum3 = Gasto(id = 4, concepto = "Bizum Laura", monto = 15.0, categoria = "Bizum", fecha = crearFecha(3), tipo = TipoTransaccion.INGRESO)
 
-        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, listOf(gastoRef, bizum1, bizum2, bizum3), 30)
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, listOf(gastoRef, bizum1, bizum2, bizum3))
         assertEquals(3, encontrados.size)
 
         // Simular selección múltiple (por ejemplo, seleccionar bizum1 y bizum2)
@@ -338,7 +338,7 @@ class EnlazarBizumsTest {
         // - bizumDeGasto1 (id 10) debe aparecer porque pertenece a este gasto (para poder mantenerlo o desenlazarlo)
         // - bizumSinEnlazar (id 30) debe aparecer porque no tiene ningún enlace
         // - bizumDeGasto2 (id 20) NO debe aparecer porque ya está enlazado a otro gasto (gasto2)
-        val paraGasto1 = Gasto.buscarBizumsEnRango(gasto1, todos, 30)
+        val paraGasto1 = Gasto.buscarBizumsEnRango(gasto1, todos)
         assertEquals(2, paraGasto1.size)
         assertTrue(paraGasto1.any { it.id == 10L })
         assertTrue(paraGasto1.any { it.id == 30L })
@@ -353,13 +353,13 @@ class EnlazarBizumsTest {
             fecha = crearFecha(0),
             tipo = TipoTransaccion.GASTO
         )
-        val paraGastoNuevo = Gasto.buscarBizumsEnRango(gastoNuevo, todos, 30)
+        val paraGastoNuevo = Gasto.buscarBizumsEnRango(gastoNuevo, todos)
         // Solo debe aparecer bizumSinEnlazar (id 30), ya que los otros dos están enlazados a gasto1 y gasto2
         assertEquals(1, paraGastoNuevo.size)
         assertEquals(30L, paraGastoNuevo[0].id)
 
         // Si se deshabilita el filtro soloSinEnlaceAOtro, deben aparecer los 3 bizums (todos tienen monto <= 50.0)
-        val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoNuevo, todos, 30, soloSinEnlaceAOtro = false)
+        val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoNuevo, todos, soloSinEnlaceAOtro = false)
         assertEquals(3, todosSinFiltro.size)
     }
 
@@ -378,12 +378,12 @@ class EnlazarBizumsTest {
         val bizumMismoDia = Gasto(id = 20L, concepto = "Bizum Mismo día", monto = 20.0, categoria = "Bizum", fecha = crearFecha(0), tipo = TipoTransaccion.INGRESO)
         val bizumMenos2Dias = Gasto(id = 30L, concepto = "Bizum -2 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(-2), tipo = TipoTransaccion.INGRESO)
         val bizumMas1Dia = Gasto(id = 40L, concepto = "Bizum +1 día", monto = 20.0, categoria = "Bizum", fecha = crearFecha(1), tipo = TipoTransaccion.INGRESO)
-        val bizumMenos20Dias = Gasto(id = 50L, concepto = "Bizum -20 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(-20), tipo = TipoTransaccion.INGRESO)
+        val bizumMas20Dias = Gasto(id = 50L, concepto = "Bizum +20 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(20), tipo = TipoTransaccion.INGRESO)
 
         // Lista en orden desordenado
-        val lista = listOf(bizumMas10Dias, bizumMenos20Dias, bizumMismoDia, bizumMenos2Dias, bizumMas1Dia)
+        val lista = listOf(bizumMas10Dias, bizumMas20Dias, bizumMismoDia, bizumMenos2Dias, bizumMas1Dia)
 
-        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista, 30)
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista)
 
         assertEquals(5, encontrados.size)
         // El orden debe ser por menor diferencia de fecha:
@@ -391,7 +391,7 @@ class EnlazarBizumsTest {
         // 2º bizumMas1Dia (diff = 1)
         // 3º bizumMenos2Dias (diff = 2)
         // 4º bizumMas10Dias (diff = 10)
-        // 5º bizumMenos20Dias (diff = 20)
+        // 5º bizumMas20Dias (diff = 20)
         assertEquals(20L, encontrados[0].id)
         assertEquals(40L, encontrados[1].id)
         assertEquals(30L, encontrados[2].id)
@@ -418,7 +418,7 @@ class EnlazarBizumsTest {
 
         val lista = listOf(bizumMenor, bizumIgual, bizumMayorLigeramente, bizumMayorDoble, bizumMenor2)
 
-        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista, 30)
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista)
 
         // Solo deben aparecer los que tienen monto <= 50.0 (bizumMenor, bizumIgual, bizumMenor2)
         assertEquals(3, encontrados.size)
@@ -430,7 +430,7 @@ class EnlazarBizumsTest {
         assertTrue(!ids.contains(40L))
 
         // Si se deshabilita el filtro de monto, deben aparecer todos los 5 bizums
-        val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoRef, lista, 30, soloMontoMenorOIgual = false)
+        val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoRef, lista, soloMontoMenorOIgual = false)
         assertEquals(5, todosSinFiltro.size)
     }
 }

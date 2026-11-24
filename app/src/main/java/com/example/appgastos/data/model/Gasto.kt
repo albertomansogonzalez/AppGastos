@@ -167,21 +167,22 @@ data class Gasto(
         }
 
         /**
-         * Busca los ingresos de tipo Bizum que se encuentren en un rango de ±30 días
-         * (antes o después) con respecto a la fecha del movimiento especificado.
+         * Busca los ingresos de tipo Bizum que se encuentren en un rango de fecha respecto al movimiento
+         * especificado (por defecto, entre 10 días antes y 30 días después: -10, +30 días).
          * Por defecto, solo incluye Bizums que no estén enlazados a ningún otro gasto distinto de [movimiento]
          * y cuyo monto sea menor o igual al monto del gasto.
          */
         fun buscarBizumsEnRango(
             movimiento: Gasto,
             movimientos: List<Gasto>,
-            diasRango: Int = 30,
+            diasAntes: Int = 10,
+            diasDespues: Int = 30,
             soloSinEnlaceAOtro: Boolean = true,
             soloMontoMenorOIgual: Boolean = true
         ): List<Gasto> {
             val cal = Calendar.getInstance()
             cal.timeInMillis = movimiento.fecha
-            cal.add(Calendar.DAY_OF_YEAR, -diasRango)
+            cal.add(Calendar.DAY_OF_YEAR, -diasAntes)
             cal.set(Calendar.HOUR_OF_DAY, 0)
             cal.set(Calendar.MINUTE, 0)
             cal.set(Calendar.SECOND, 0)
@@ -189,7 +190,7 @@ data class Gasto(
             val fechaDesde = cal.timeInMillis
 
             cal.timeInMillis = movimiento.fecha
-            cal.add(Calendar.DAY_OF_YEAR, diasRango)
+            cal.add(Calendar.DAY_OF_YEAR, diasDespues)
             cal.set(Calendar.HOUR_OF_DAY, 23)
             cal.set(Calendar.MINUTE, 59)
             cal.set(Calendar.SECOND, 59)

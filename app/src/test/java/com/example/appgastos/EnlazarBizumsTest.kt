@@ -362,4 +362,40 @@ class EnlazarBizumsTest {
         val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoNuevo, todos, 30, soloSinEnlaceAOtro = false)
         assertEquals(3, todosSinFiltro.size)
     }
+
+    @Test
+    fun testBuscarBizumsEnRangoOrdenaPorMenorDiferenciaDeFecha() {
+        val gastoRef = Gasto(
+            id = 1L,
+            concepto = "Cena grupo",
+            monto = 100.0,
+            categoria = "Restaurante",
+            fecha = crearFecha(0),
+            tipo = TipoTransaccion.GASTO
+        )
+
+        val bizumMas10Dias = Gasto(id = 10L, concepto = "Bizum +10 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(10), tipo = TipoTransaccion.INGRESO)
+        val bizumMismoDia = Gasto(id = 20L, concepto = "Bizum Mismo día", monto = 20.0, categoria = "Bizum", fecha = crearFecha(0), tipo = TipoTransaccion.INGRESO)
+        val bizumMenos2Dias = Gasto(id = 30L, concepto = "Bizum -2 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(-2), tipo = TipoTransaccion.INGRESO)
+        val bizumMas1Dia = Gasto(id = 40L, concepto = "Bizum +1 día", monto = 20.0, categoria = "Bizum", fecha = crearFecha(1), tipo = TipoTransaccion.INGRESO)
+        val bizumMenos20Dias = Gasto(id = 50L, concepto = "Bizum -20 días", monto = 20.0, categoria = "Bizum", fecha = crearFecha(-20), tipo = TipoTransaccion.INGRESO)
+
+        // Lista en orden desordenado
+        val lista = listOf(bizumMas10Dias, bizumMenos20Dias, bizumMismoDia, bizumMenos2Dias, bizumMas1Dia)
+
+        val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista, 30)
+
+        assertEquals(5, encontrados.size)
+        // El orden debe ser por menor diferencia de fecha:
+        // 1º bizumMismoDia (diff = 0)
+        // 2º bizumMas1Dia (diff = 1)
+        // 3º bizumMenos2Dias (diff = 2)
+        // 4º bizumMas10Dias (diff = 10)
+        // 5º bizumMenos20Dias (diff = 20)
+        assertEquals(20L, encontrados[0].id)
+        assertEquals(40L, encontrados[1].id)
+        assertEquals(30L, encontrados[2].id)
+        assertEquals(10L, encontrados[3].id)
+        assertEquals(50L, encontrados[4].id)
+    }
 }

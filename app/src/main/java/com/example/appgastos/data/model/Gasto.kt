@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 enum class TipoTransaccion {
@@ -207,7 +208,11 @@ data class Gasto(
                 item.esBizum &&
                 item.fecha in fechaDesde..fechaHasta &&
                 item.id !in enlazadosAOtro
-            }.sortedByDescending { it.fecha }
+            }.sortedWith(
+                compareBy<Gasto> { abs(calcularDiferenciaDias(movimiento.fecha, it.fecha)) }
+                    .thenBy { abs(it.fecha - movimiento.fecha) }
+                    .thenByDescending { it.fecha }
+            )
         }
 
         /**

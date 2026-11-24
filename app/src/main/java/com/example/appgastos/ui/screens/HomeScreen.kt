@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,6 +72,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -897,6 +900,10 @@ fun HomeScreen(viewModel: GastosViewModel) {
             todosLosMovimientos = gastos,
             movimientosDelPeriodo = gastosDelMes,
             periodoTexto = textoPeriodoFecha,
+            canDecrement = canDecMonth,
+            canIncrement = canIncMonth,
+            onAnterior = onAnterior,
+            onSiguiente = onSiguiente,
             onDismiss = { showDiagramaCategoriasDialog = false }
         )
     }
@@ -2514,6 +2521,10 @@ fun DiagramaCategoriasDialog(
     todosLosMovimientos: List<Gasto>,
     movimientosDelPeriodo: List<Gasto> = todosLosMovimientos,
     periodoTexto: String,
+    canDecrement: Boolean = false,
+    canIncrement: Boolean = false,
+    onAnterior: () -> Unit = {},
+    onSiguiente: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
@@ -2526,6 +2537,29 @@ fun DiagramaCategoriasDialog(
         Gasto.calcularSumaBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos)
     }
 
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val swipeThreshold = remember(density) { with(density) { 45.dp.toPx() } }
+
+    val swipeModifier = Modifier.pointerInput(canDecrement, canIncrement, onAnterior, onSiguiente) {
+        detectHorizontalDragGestures(
+            onDragStart = { totalDragX = 0f },
+            onDragEnd = {
+                if (totalDragX > swipeThreshold && canDecrement) {
+                    onAnterior()
+                } else if (totalDragX < -swipeThreshold && canIncrement) {
+                    onSiguiente()
+                }
+                totalDragX = 0f
+            },
+            onDragCancel = { totalDragX = 0f },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                totalDragX += dragAmount
+            }
+        )
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2533,7 +2567,8 @@ fun DiagramaCategoriasDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f),
+                .fillMaxHeight(0.85f)
+                .then(swipeModifier),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
@@ -2543,7 +2578,7 @@ fun DiagramaCategoriasDialog(
                     .fillMaxSize()
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                // Cabecera del diálogo
+                // Cabecera del diálogo con navegación por meses
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2575,17 +2610,48 @@ fun DiagramaCategoriasDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
-                                    text = periodoTexto,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
+                                if (canDecrement) {
+                                    IconButton(
+                                        onClick = onAnterior,
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronLeft,
+                                            contentDescription = "Mes anterior",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                ) {
+                                    Text(
+                                        text = periodoTexto,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (canIncrement) {
+                                    IconButton(
+                                        onClick = onSiguiente,
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronRight,
+                                            contentDescription = "Mes siguiente",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -4343,7 +4343,7 @@ fun EnlazarBizumsDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "No se encontraron ingresos Bizum disponibles (sin enlazar a otro gasto) en el rango de ±30 días respecto a la fecha del movimiento.",
+                                text = "No se encontraron ingresos Bizum disponibles (sin enlazar y con importe menor o igual al gasto) en el rango de ±30 días respecto a la fecha del movimiento.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.outline,
                                 textAlign = TextAlign.Center

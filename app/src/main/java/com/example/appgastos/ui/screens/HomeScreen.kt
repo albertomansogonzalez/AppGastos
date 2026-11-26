@@ -347,6 +347,21 @@ fun calcularTopeEjeYRobusto(valores: List<Double>): Double {
     return maxReal
 }
 
+/**
+ * Suaviza una serie temporal mensual mediante una media móvil centrada de 3 meses
+ * (cada valor promediado con el mes anterior y el siguiente; los extremos se promedian con su vecino).
+ */
+fun calcularSuavizadoMensual(valores: List<Double>): List<Double> {
+    if (valores.size <= 1) return valores
+    return valores.indices.map { i ->
+        when (i) {
+            0 -> (valores[0] + valores[1]) / 2.0
+            valores.lastIndex -> (valores[i - 1] + valores[i]) / 2.0
+            else -> (valores[i - 1] + valores[i] + valores[i + 1]) / 3.0
+        }
+    }
+}
+
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
 val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Otros")
 
@@ -3679,6 +3694,7 @@ fun GraficoTemporalAhorroDialog(
         mensajeVacio = "No hay movimientos de ahorro registrados",
         mostrarAcumulado = true,
         ajustarEjeYPorOutliers = true,
+        permitirSuavizado = true,
         puntos = puntos,
         onDismiss = onDismiss
     )
@@ -3706,6 +3722,7 @@ fun GraficoTemporalNominasDialog(
         mensajeVacio = "No hay nóminas registradas",
         mostrarAcumulado = false,
         ajustarEjeYPorOutliers = false,
+        permitirSuavizado = false,
         puntos = puntos,
         onDismiss = onDismiss
     )
@@ -3723,6 +3740,7 @@ private fun GraficoEvolucionTemporalDialog(
     mensajeVacio: String,
     mostrarAcumulado: Boolean = true,
     ajustarEjeYPorOutliers: Boolean = false,
+    permitirSuavizado: Boolean = false,
     puntos: List<PuntoAhorroMensual>,
     onDismiss: () -> Unit
 ) {
@@ -3734,6 +3752,7 @@ private fun GraficoEvolucionTemporalDialog(
     }
 
     var modoAcumulado by remember { mutableStateOf(false) } // false = Mensual, true = Acumulado
+    var suavizadoActivo by remember { mutableStateOf(false) } // media móvil centrada de 3 meses
     var indiceSeleccionado by remember(puntos) { mutableStateOf((puntos.size - 1).coerceAtLeast(0)) }
     var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
     var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
@@ -3755,12 +3774,14 @@ private fun GraficoEvolucionTemporalDialog(
         }
     }
 
-    val valores = remember(puntos, modoAcumulado, mostrarAcumulado) {
-        val usarAcumulado = mostrarAcumulado && modoAcumulado
-        puntos.map { if (usarAcumulado) it.ahorroAcumulado else it.ahorroMes }
+    val usarAcumulado = mostrarAcumulado && modoAcumulado
+    val usarSuavizado = permitirSuavizado && !usarAcumulado && suavizadoActivo && puntos.size >= 2
+
+    val valores = remember(puntos, usarAcumulado, usarSuavizado) {
+        val base = puntos.map { if (usarAcumulado) it.ahorroAcumulado else it.ahorroMes }
+        if (usarSuavizado) calcularSuavizadoMensual(base) else base
     }
-    val maxValor = remember(valores, ajustarEjeYPorOutliers, modoAcumulado, mostrarAcumulado) {
-        val usarAcumulado = mostrarAcumulado && modoAcumulado
+    val maxValor = remember(valores, ajustarEjeYPorOutliers, usarAcumulado) {
         if (ajustarEjeYPorOutliers && !usarAcumulado) {
             calcularTopeEjeYRobusto(valores)
         } else {
@@ -4018,13 +4039,24 @@ private fun GraficoEvolucionTemporalDialog(
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
+                                        val valorPrincipalActivo = when {
+                                            usarAcumulado -> puntoActivo.ahorroAcumulado
+                                            usarSuavizado -> valores.getOrElse(indiceSeleccionado) { puntoActivo.ahorroMes }
+                                            else -> puntoActivo.ahorroMes
+                                        }
                                         Text(
-                                            text = currencyFormat.format(if (mostrarAcumulado && modoAcumulado) puntoActivo.ahorroAcumulado else puntoActivo.ahorroMes),
+                                            text = currencyFormat.format(valorPrincipalActivo),
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = colorAhorroOscuro
                                         )
-                                        if (mostrarAcumulado) {
+                                        if (usarSuavizado) {
+                                            Text(
+                                                text = "Suavizado · Real: ${currencyFormat.format(puntoActivo.ahorroMes)}",
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else if (mostrarAcumulado) {
                                             Text(
                                                 text = if (modoAcumulado) {
                                                     "Mes: ${currencyFormat.format(puntoActivo.ahorroMes)}"
@@ -4052,7 +4084,7 @@ private fun GraficoEvolucionTemporalDialog(
                                     .fillMaxWidth()
                                     .padding(start = 8.dp, top = 8.dp, end = 10.dp, bottom = 10.dp)
                             ) {
-                                // Barra superior discreta con ayuda de zoom y botón de restablecer si está activo
+                                // Barra superior discreta con botón de suavizado (en Ahorro mensual), ayuda de zoom y restablecer
                                 if (puntos.size >= 2) {
                                     Row(
                                         modifier = Modifier
@@ -4061,11 +4093,44 @@ private fun GraficoEvolucionTemporalDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "Pellizca para hacer zoom horizontal",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.outline
-                                        )
+                                        if (permitirSuavizado && !usarAcumulado) {
+                                            Surface(
+                                                onClick = { suavizadoActivo = !suavizadoActivo },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (suavizadoActivo) colorAhorro.copy(alpha = 0.18f)
+                                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                                border = BorderStroke(
+                                                    width = if (suavizadoActivo) 1.2.dp else 0.75.dp,
+                                                    color = if (suavizadoActivo) colorAhorro else MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                                        contentDescription = null,
+                                                        tint = if (suavizadoActivo) colorAhorroOscuro else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Text(
+                                                        text = if (suavizadoActivo) "Suavizado ✓" else "Suavizar",
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = if (suavizadoActivo) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (suavizadoActivo) colorAhorroOscuro else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "Pellizca para hacer zoom horizontal",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.outline
+                                            )
+                                        }
+
                                         if (abs(zoomHorizontal - 1f) > 0.03f) {
                                             Surface(
                                                 onClick = { zoomHorizontal = 1f },
@@ -4080,6 +4145,12 @@ private fun GraficoEvolucionTemporalDialog(
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
+                                        } else if (permitirSuavizado && !usarAcumulado) {
+                                            Text(
+                                                text = "Pellizca para zoom",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.outline
+                                            )
                                         }
                                     }
                                 }

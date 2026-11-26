@@ -7,6 +7,7 @@ import com.example.appgastos.ui.screens.agruparBloquesAnioEjeX
 import com.example.appgastos.ui.screens.calcularEvolucionAhorroMensual
 import com.example.appgastos.ui.screens.calcularEvolucionNominasMensual
 import com.example.appgastos.ui.screens.calcularScrollTrasZoomHorizontal
+import com.example.appgastos.ui.screens.calcularSuavizadoMensual
 import com.example.appgastos.ui.screens.calcularTopeEjeYRobusto
 import com.example.appgastos.ui.screens.calcularZoomHorizontalAhorro
 import com.example.appgastos.ui.screens.determinarModoEscalaEjeX
@@ -281,5 +282,27 @@ class CategoriaAhorroTest {
 
         // Pocos datos (< 4 meses positivos): mantiene el máximo real
         assertEquals(4000.0, calcularTopeEjeYRobusto(listOf(200.0, 250.0, 4000.0)), 0.01)
+    }
+
+    @Test
+    fun testSuavizadoMensualMediaMovilCentrada() {
+        // Vacío y 1 elemento se devuelven sin cambios
+        assertEquals(emptyList<Double>(), calcularSuavizadoMensual(emptyList()))
+        assertEquals(listOf(300.0), calcularSuavizadoMensual(listOf(300.0)))
+
+        // 2 elementos: cada uno promediado con su único vecino
+        val dos = calcularSuavizadoMensual(listOf(100.0, 200.0))
+        assertEquals(2, dos.size)
+        assertEquals(150.0, dos[0], 0.001)
+        assertEquals(150.0, dos[1], 0.001)
+
+        // 5 elementos: extremos (2 valores), interiores (anterior + actual + siguiente) / 3
+        val cinco = calcularSuavizadoMensual(listOf(100.0, 400.0, 100.0, 200.0, 500.0))
+        assertEquals(5, cinco.size)
+        assertEquals(250.0, cinco[0], 0.001)          // (100 + 400) / 2
+        assertEquals(200.0, cinco[1], 0.001)          // (100 + 400 + 100) / 3
+        assertEquals(700.0 / 3.0, cinco[2], 0.001)    // (400 + 100 + 200) / 3
+        assertEquals(800.0 / 3.0, cinco[3], 0.001)    // (100 + 200 + 500) / 3
+        assertEquals(350.0, cinco[4], 0.001)          // (200 + 500) / 2
     }
 }

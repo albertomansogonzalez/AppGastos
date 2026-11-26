@@ -362,6 +362,41 @@ fun calcularSuavizadoMensual(valores: List<Double>): List<Double> {
     }
 }
 
+data class PuntoAhorroAnual(
+    val anio: String,
+    val ahorroAnual: Double,
+    val mediaMensualAnio: Double,
+    val cantidadMovimientos: Int,
+    val mesesCubiertos: Int
+)
+
+fun calcularEvolucionAhorroAnual(puntosMensuales: List<PuntoAhorroMensual>): List<PuntoAhorroAnual> {
+    if (puntosMensuales.isEmpty()) return emptyList()
+    val agrupados = linkedMapOf<String, MutableList<PuntoAhorroMensual>>()
+    puntosMensuales.forEach { punto ->
+        val anio = punto.mesKey.substringBefore("-")
+        agrupados.getOrPut(anio) { mutableListOf() }.add(punto)
+    }
+    return agrupados.map { (anio, meses) ->
+        val suma = meses.sumOf { it.ahorroMes }
+        val numMovs = meses.sumOf { it.cantidadMovimientos }
+        val mesesCubiertos = meses.size.coerceAtLeast(1)
+        PuntoAhorroAnual(
+            anio = anio,
+            ahorroAnual = suma,
+            mediaMensualAnio = suma / mesesCubiertos,
+            cantidadMovimientos = numMovs,
+            mesesCubiertos = mesesCubiertos
+        )
+    }
+}
+
+enum class ModoGraficoEvolucion {
+    MENSUAL,
+    ANUAL,
+    ACUMULADO
+}
+
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
 val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Otros")
 
@@ -3688,11 +3723,13 @@ fun GraficoTemporalAhorroDialog(
         icono = Icons.Default.Savings,
         colorPrincipal = Color(0xFF0D9488),
         colorOscuro = Color(0xFF0F766E),
-        labelMensual = "Ahorro mensual",
-        labelAcumulado = "Ahorro acumulado",
+        labelMensual = "Mensual",
+        labelAnual = "Ahorro anual",
+        labelAcumulado = "Acumulado",
         labelTotal = "Total ahorrado",
         mensajeVacio = "No hay movimientos de ahorro registrados",
         mostrarAcumulado = true,
+        mostrarAnual = true,
         ajustarEjeYPorOutliers = true,
         permitirSuavizado = true,
         puntos = puntos,
@@ -3717,10 +3754,12 @@ fun GraficoTemporalNominasDialog(
         colorPrincipal = Color(0xFF10B981),
         colorOscuro = Color(0xFF047857),
         labelMensual = "Nómina mensual",
+        labelAnual = "Anual",
         labelAcumulado = "Total acumulado",
         labelTotal = "Total nóminas",
         mensajeVacio = "No hay nóminas registradas",
         mostrarAcumulado = false,
+        mostrarAnual = false,
         ajustarEjeYPorOutliers = false,
         permitirSuavizado = false,
         puntos = puntos,
@@ -3735,10 +3774,12 @@ private fun GraficoEvolucionTemporalDialog(
     colorPrincipal: Color,
     colorOscuro: Color,
     labelMensual: String,
+    labelAnual: String = "Anual",
     labelAcumulado: String,
     labelTotal: String,
     mensajeVacio: String,
     mostrarAcumulado: Boolean = true,
+    mostrarAnual: Boolean = false,
     ajustarEjeYPorOutliers: Boolean = false,
     permitirSuavizado: Boolean = false,
     puntos: List<PuntoAhorroMensual>,
@@ -3751,11 +3792,14 @@ private fun GraficoEvolucionTemporalDialog(
         }
     }
 
-    var modoAcumulado by remember { mutableStateOf(false) } // false = Mensual, true = Acumulado
+    var modoGrafico by remember { mutableStateOf(ModoGraficoEvolucion.MENSUAL) }
     var suavizadoActivo by remember { mutableStateOf(false) } // media móvil centrada de 3 meses
     var indiceSeleccionado by remember(puntos) { mutableStateOf((puntos.size - 1).coerceAtLeast(0)) }
     var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
     var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
+
+    val puntosAnuales = remember(puntos) { calcularEvolucionAhorroAnual(puntos) }
+    var indiceAnioSeleccionado by remember(puntosAnuales) { mutableStateOf((puntosAnuales.size - 1).coerceAtLeast(0)) }
 
     val colorAhorro = colorPrincipal
     val colorAhorroOscuro = colorOscuro
@@ -3765,6 +3809,8 @@ private fun GraficoEvolucionTemporalDialog(
     val totalAcumulado = puntos.lastOrNull()?.ahorroAcumulado ?: 0.0
     val mediaMensual = if (puntos.isNotEmpty()) totalAcumulado / puntos.size else 0.0
     val mejorMes = remember(puntos) { puntos.maxByOrNull { it.ahorroMes } }
+    val mediaAnual = if (puntosAnuales.isNotEmpty()) totalAcumulado / puntosAnuales.size else 0.0
+    val mejorAnio = remember(puntosAnuales) { puntosAnuales.maxByOrNull { it.ahorroAnual } }
 
     val rangoTexto = remember(puntos) {
         when {
@@ -3774,8 +3820,9 @@ private fun GraficoEvolucionTemporalDialog(
         }
     }
 
-    val usarAcumulado = mostrarAcumulado && modoAcumulado
-    val usarSuavizado = permitirSuavizado && !usarAcumulado && suavizadoActivo && puntos.size >= 2
+    val usarAnual = mostrarAnual && modoGrafico == ModoGraficoEvolucion.ANUAL
+    val usarAcumulado = mostrarAcumulado && modoGrafico == ModoGraficoEvolucion.ACUMULADO
+    val usarSuavizado = permitirSuavizado && !usarAcumulado && !usarAnual && suavizadoActivo && puntos.size >= 2
 
     val valores = remember(puntos, usarAcumulado, usarSuavizado) {
         val base = puntos.map { if (usarAcumulado) it.ahorroAcumulado else it.ahorroMes }
@@ -3795,9 +3842,15 @@ private fun GraficoEvolucionTemporalDialog(
     val colorOutlier = Color(0xFFD97706)
 
     val chartScrollState = rememberScrollState()
+    val anualScrollState = rememberScrollState()
     LaunchedEffect(puntos.size) {
         if (puntos.size > 6) {
             chartScrollState.scrollTo(chartScrollState.maxValue)
+        }
+    }
+    LaunchedEffect(puntosAnuales.size, usarAnual) {
+        if (usarAnual && puntosAnuales.size > 5) {
+            anualScrollState.scrollTo(anualScrollState.maxValue)
         }
     }
 
@@ -3906,35 +3959,384 @@ private fun GraficoEvolucionTemporalDialog(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Selector Mensual / Acumulado (solo si está habilitada la vista acumulada)
-                        if (mostrarAcumulado) {
+                        // Selector de páginas (Mensual / Ahorro anual / Acumulado)
+                        if (mostrarAcumulado || mostrarAnual) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FilterChip(
-                                    selected = !modoAcumulado,
-                                    onClick = { modoAcumulado = false },
-                                    label = { Text(labelMensual, fontSize = 12.sp) },
+                                    selected = modoGrafico == ModoGraficoEvolucion.MENSUAL,
+                                    onClick = { modoGrafico = ModoGraficoEvolucion.MENSUAL },
+                                    label = { Text(labelMensual, fontSize = 12.sp, maxLines = 1) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
                                         selectedLabelColor = colorAhorroOscuro
-                                    ),
-                                    modifier = Modifier.weight(1f)
+                                    )
                                 )
-                                FilterChip(
-                                    selected = modoAcumulado,
-                                    onClick = { modoAcumulado = true },
-                                    label = { Text(labelAcumulado, fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
-                                        selectedLabelColor = colorAhorroOscuro
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                if (mostrarAnual) {
+                                    FilterChip(
+                                        selected = modoGrafico == ModoGraficoEvolucion.ANUAL,
+                                        onClick = { modoGrafico = ModoGraficoEvolucion.ANUAL },
+                                        label = { Text(labelAnual, fontSize = 12.sp, maxLines = 1) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
+                                            selectedLabelColor = colorAhorroOscuro
+                                        )
+                                    )
+                                }
+                                if (mostrarAcumulado) {
+                                    FilterChip(
+                                        selected = modoGrafico == ModoGraficoEvolucion.ACUMULADO,
+                                        onClick = { modoGrafico = ModoGraficoEvolucion.ACUMULADO },
+                                        label = { Text(labelAcumulado, fontSize = 12.sp, maxLines = 1) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
+                                            selectedLabelColor = colorAhorroOscuro
+                                        )
+                                    )
+                                }
                             }
                         }
 
+                        if (usarAnual) {
+                            // ===========================
+                            // PÁGINA: AHORRO ANUAL (GRÁFICO DE BARRAS)
+                            // ===========================
+                            val maxValorAnual = remember(puntosAnuales) {
+                                (puntosAnuales.maxOfOrNull { it.ahorroAnual } ?: 0.0).coerceAtLeast(1.0)
+                            }
+
+                            // Resumen KPI anual (Total, Media / año, Mejor año)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = colorAhorro.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, colorAhorro.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = labelTotal,
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = currencyFormat.format(totalAcumulado),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorAhorroOscuro
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(28.dp)
+                                            .background(colorAhorro.copy(alpha = 0.25f))
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "Media / año",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = currencyFormat.format(mediaAnual),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(28.dp)
+                                            .background(colorAhorro.copy(alpha = 0.25f))
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "Mejor año",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = mejorAnio?.let { currencyCompactFormat.format(it.ahorroAnual) } ?: "-",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorAhorro
+                                        )
+                                        if (mejorAnio != null) {
+                                            Text(
+                                                text = mejorAnio.anio,
+                                                fontSize = 9.5.sp,
+                                                color = MaterialTheme.colorScheme.outline
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Detalle del año seleccionado
+                            val anioActivo = puntosAnuales.getOrNull(indiceAnioSeleccionado)
+                            if (anioActivo != null) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Año ${anioActivo.anio}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${anioActivo.cantidadMovimientos} ${if (anioActivo.cantidadMovimientos == 1) "movimiento" else "movimientos"} · ${anioActivo.mesesCubiertos} ${if (anioActivo.mesesCubiertos == 1) "mes" else "meses"}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.outline
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = currencyFormat.format(anioActivo.ahorroAnual),
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colorAhorroOscuro
+                                            )
+                                            Text(
+                                                text = "Media: ${currencyFormat.format(anioActivo.mediaMensualAnio)}/mes",
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Gráfico de barras anual
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 8.dp, top = 16.dp, end = 12.dp, bottom = 12.dp)
+                                ) {
+                                    // Eje Y fijo a la izquierda
+                                    Column(
+                                        modifier = Modifier
+                                            .width(54.dp)
+                                            .height(180.dp)
+                                            .padding(top = 18.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        horizontalAlignment = Alignment.End
+                                    ) {
+                                        Text(
+                                            text = currencyCompactFormat.format(maxValorAnual),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = currencyCompactFormat.format(maxValorAnual / 2.0),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = currencyCompactFormat.format(0.0),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    val barrasDesplazables = puntosAnuales.size > 5
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .then(if (barrasDesplazables) Modifier.horizontalScroll(anualScrollState) else Modifier)
+                                    ) {
+                                        val anchoBarrasModifier = if (barrasDesplazables) {
+                                            Modifier.width((puntosAnuales.size * 68).dp)
+                                        } else {
+                                            Modifier.fillMaxWidth()
+                                        }
+                                        Column(modifier = anchoBarrasModifier) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(180.dp)
+                                            ) {
+                                                // Líneas horizontales de referencia
+                                                Canvas(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(top = 18.dp)
+                                                ) {
+                                                    listOf(0f, 0.5f, 1f).forEach { frac ->
+                                                        val y = size.height * frac
+                                                        drawLine(
+                                                            color = gridLineColor,
+                                                            start = Offset(0f, y),
+                                                            end = Offset(size.width, y),
+                                                            strokeWidth = 1.dp.toPx()
+                                                        )
+                                                    }
+                                                }
+
+                                                // Barras verticales interactivas por año
+                                                Row(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                                    verticalAlignment = Alignment.Bottom
+                                                ) {
+                                                    puntosAnuales.forEachIndexed { idx, itemAnio ->
+                                                        val isSel = idx == indiceAnioSeleccionado
+                                                        val ratio = (itemAnio.ahorroAnual / maxValorAnual).toFloat().coerceIn(0f, 1f)
+                                                        val barHeightDp = (162f * ratio).dp.coerceAtLeast(if (itemAnio.ahorroAnual > 0.0) 6.dp else 2.dp)
+
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight()
+                                                                .clickable { indiceAnioSeleccionado = idx },
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.Bottom
+                                                        ) {
+                                                            Text(
+                                                                text = currencyCompactFormat.format(itemAnio.ahorroAnual),
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                                color = if (isSel) colorAhorroOscuro else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Spacer(modifier = Modifier.height(3.dp))
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .widthIn(min = 24.dp, max = 44.dp)
+                                                                    .fillMaxWidth(0.58f)
+                                                                    .height(barHeightDp)
+                                                                    .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+                                                                    .background(
+                                                                        brush = Brush.verticalGradient(
+                                                                            colors = if (isSel) {
+                                                                                listOf(colorAhorroOscuro, colorAhorro)
+                                                                            } else {
+                                                                                listOf(colorAhorro.copy(alpha = 0.72f), colorAhorro.copy(alpha = 0.38f))
+                                                                            }
+                                                                        )
+                                                                    )
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            // Etiquetas de los años debajo de cada barra
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Row(modifier = Modifier.fillMaxWidth()) {
+                                                puntosAnuales.forEachIndexed { idx, itemAnio ->
+                                                    val isSel = idx == indiceAnioSeleccionado
+                                                    Text(
+                                                        text = itemAnio.anio,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (isSel) colorAhorroOscuro else MaterialTheme.colorScheme.outline,
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 1,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .clickable { indiceAnioSeleccionado = idx }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Desglose por año (del más reciente al más antiguo)
+                            Text(
+                                text = "Desglose por año",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            puntosAnuales.indices.reversed().forEach { idx ->
+                                val itemAnio = puntosAnuales[idx]
+                                val isSel = idx == indiceAnioSeleccionado
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { indiceAnioSeleccionado = idx },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSel) colorAhorro.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        width = if (isSel) 1.5.dp else 1.dp,
+                                        color = if (isSel) colorAhorro else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Año ${itemAnio.anio}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${itemAnio.cantidadMovimientos} ${if (itemAnio.cantidadMovimientos == 1) "movimiento" else "movimientos"} · ${itemAnio.mesesCubiertos} ${if (itemAnio.mesesCubiertos == 1) "mes" else "meses"}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.outline
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "+${currencyFormat.format(itemAnio.ahorroAnual)}",
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (itemAnio.ahorroAnual > 0.0) colorAhorroOscuro else MaterialTheme.colorScheme.outline
+                                            )
+                                            Text(
+                                                text = "Media: ${currencyFormat.format(itemAnio.mediaMensualAnio)}/mes",
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
                         // Resumen KPI (Total, Media mensual, Mejor mes)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -4058,7 +4460,7 @@ private fun GraficoEvolucionTemporalDialog(
                                             )
                                         } else if (mostrarAcumulado) {
                                             Text(
-                                                text = if (modoAcumulado) {
+                                                text = if (usarAcumulado) {
                                                     "Mes: ${currencyFormat.format(puntoActivo.ahorroMes)}"
                                                 } else {
                                                     "Acum.: ${currencyFormat.format(puntoActivo.ahorroAcumulado)}"
@@ -4534,6 +4936,7 @@ private fun GraficoEvolucionTemporalDialog(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

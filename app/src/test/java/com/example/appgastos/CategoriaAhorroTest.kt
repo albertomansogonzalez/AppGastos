@@ -4,6 +4,7 @@ import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.screens.ModoEscalaEjeX
 import com.example.appgastos.ui.screens.agruparBloquesAnioEjeX
+import com.example.appgastos.ui.screens.calcularEvolucionAhorroAnual
 import com.example.appgastos.ui.screens.calcularEvolucionAhorroMensual
 import com.example.appgastos.ui.screens.calcularEvolucionNominasMensual
 import com.example.appgastos.ui.screens.calcularScrollTrasZoomHorizontal
@@ -304,5 +305,45 @@ class CategoriaAhorroTest {
         assertEquals(700.0 / 3.0, cinco[2], 0.001)    // (400 + 100 + 200) / 3
         assertEquals(800.0 / 3.0, cinco[3], 0.001)    // (100 + 200 + 500) / 3
         assertEquals(350.0, cinco[4], 0.001)          // (200 + 500) / 2
+    }
+
+    @Test
+    fun testEvolucionAhorroAnualAgrupaPorAnioYSumaCorrectamente() {
+        assertTrue(calcularEvolucionAhorroAnual(emptyList()).isEmpty())
+
+        val movimientos = listOf(
+            // 2024: Nov (200) y Dic (300) -> 500 €, 2 meses cubiertos
+            Gasto(id = 1, concepto = "Ahorro nov 24", monto = 200.0, categoria = "Ahorro", fecha = fechaMes(2024, 11), tipo = TipoTransaccion.GASTO),
+            Gasto(id = 2, concepto = "Ahorro dic 24", monto = 300.0, categoria = "Ahorro", fecha = fechaMes(2024, 12), tipo = TipoTransaccion.GASTO),
+            // 2025: 1200 € en 2 movimientos -> 12 meses cubiertos (media 100 €/mes)
+            Gasto(id = 3, concepto = "Ahorro mar 25", monto = 700.0, categoria = "Ahorro", fecha = fechaMes(2025, 3), tipo = TipoTransaccion.GASTO),
+            Gasto(id = 4, concepto = "Ahorro oct 25", monto = 500.0, categoria = "Ahorro", fecha = fechaMes(2025, 10), tipo = TipoTransaccion.GASTO),
+            // 2026: Ene (400) y Feb (0 -> solo Ene si termina en Feb) -> 2 meses cubiertos
+            Gasto(id = 5, concepto = "Ahorro ene 26", monto = 400.0, categoria = "Ahorro", fecha = fechaMes(2026, 1), tipo = TipoTransaccion.GASTO),
+            Gasto(id = 6, concepto = "Ahorro feb 26", monto = 200.0, categoria = "Ahorro", fecha = fechaMes(2026, 2), tipo = TipoTransaccion.GASTO)
+        )
+
+        val mensuales = calcularEvolucionAhorroMensual(movimientos)
+        val anuales = calcularEvolucionAhorroAnual(mensuales)
+
+        assertEquals(3, anuales.size)
+
+        assertEquals("2024", anuales[0].anio)
+        assertEquals(500.0, anuales[0].ahorroAnual, 0.001)
+        assertEquals(2, anuales[0].cantidadMovimientos)
+        assertEquals(2, anuales[0].mesesCubiertos)
+        assertEquals(250.0, anuales[0].mediaMensualAnio, 0.001)
+
+        assertEquals("2025", anuales[1].anio)
+        assertEquals(1200.0, anuales[1].ahorroAnual, 0.001)
+        assertEquals(2, anuales[1].cantidadMovimientos)
+        assertEquals(12, anuales[1].mesesCubiertos)
+        assertEquals(100.0, anuales[1].mediaMensualAnio, 0.001)
+
+        assertEquals("2026", anuales[2].anio)
+        assertEquals(600.0, anuales[2].ahorroAnual, 0.001)
+        assertEquals(2, anuales[2].cantidadMovimientos)
+        assertEquals(2, anuales[2].mesesCubiertos)
+        assertEquals(300.0, anuales[2].mediaMensualAnio, 0.001)
     }
 }

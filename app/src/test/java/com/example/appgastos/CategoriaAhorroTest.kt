@@ -7,6 +7,7 @@ import com.example.appgastos.ui.screens.agruparBloquesAnioEjeX
 import com.example.appgastos.ui.screens.calcularEvolucionAhorroMensual
 import com.example.appgastos.ui.screens.calcularEvolucionNominasMensual
 import com.example.appgastos.ui.screens.calcularScrollTrasZoomHorizontal
+import com.example.appgastos.ui.screens.calcularTopeEjeYRobusto
 import com.example.appgastos.ui.screens.calcularZoomHorizontalAhorro
 import com.example.appgastos.ui.screens.determinarModoEscalaEjeX
 import java.util.Calendar
@@ -254,5 +255,31 @@ class CategoriaAhorroTest {
         assertEquals("2026", bloques[2].anio)
         assertEquals(14, bloques[2].indiceInicio)
         assertEquals(2, bloques[2].cantidadMeses)
+    }
+
+    @Test
+    fun testTopeEjeYRobustoRecortaValoresAtipicosMuyAltos() {
+        // Mayoría de meses entre 200 y 310 €, un pico aislado de 4500 €
+        val conPico = listOf(200.0, 250.0, 300.0, 280.0, 220.0, 310.0, 4500.0)
+        val tope = calcularTopeEjeYRobusto(conPico)
+        assertEquals(310.0 * 1.15, tope, 0.01)
+        assertTrue("El tope debe quedar muy por debajo del pico atípico", tope < 500.0)
+
+        // Ahorro constante (IQR == 0) + un pico de 3000 €
+        val constanteConPico = listOf(300.0, 300.0, 300.0, 300.0, 300.0, 3000.0)
+        val topeConstante = calcularTopeEjeYRobusto(constanteConPico)
+        assertEquals(300.0 * 1.15, topeConstante, 0.01)
+
+        // Con meses intermedios a 0 € (no deben distorsionar el tope)
+        val conCeros = listOf(0.0, 200.0, 0.0, 250.0, 220.0, 240.0, 5000.0)
+        val topeConCeros = calcularTopeEjeYRobusto(conCeros)
+        assertEquals(250.0 * 1.15, topeConCeros, 0.01)
+
+        // Sin outliers: mantiene exactamente el máximo real
+        val sinOutliers = listOf(200.0, 300.0, 400.0, 500.0, 600.0, 700.0)
+        assertEquals(700.0, calcularTopeEjeYRobusto(sinOutliers), 0.01)
+
+        // Pocos datos (< 4 meses positivos): mantiene el máximo real
+        assertEquals(4000.0, calcularTopeEjeYRobusto(listOf(200.0, 250.0, 4000.0)), 0.01)
     }
 }

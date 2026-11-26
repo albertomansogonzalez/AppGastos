@@ -312,6 +312,41 @@ fun agruparBloquesAnioEjeX(puntos: List<PuntoAhorroMensual>): List<BloqueAnioEje
     return bloques
 }
 
+private fun percentilLineal(ordenados: List<Double>, p: Double): Double {
+    if (ordenados.isEmpty()) return 0.0
+    if (ordenados.size == 1) return ordenados.first()
+    val pos = p * (ordenados.size - 1)
+    val lo = pos.toInt().coerceIn(0, ordenados.lastIndex)
+    val hi = (lo + 1).coerceIn(0, ordenados.lastIndex)
+    val frac = pos - lo
+    return ordenados[lo] + (ordenados[hi] - ordenados[lo]) * frac
+}
+
+/**
+ * Calcula un tope robusto para el eje Y ignorando valores atípicos (outliers) muy altos,
+ * para que la mayoría de los meses se visualicen con buena precisión vertical.
+ */
+fun calcularTopeEjeYRobusto(valores: List<Double>): Double {
+    val positivos = valores.filter { it > 0.0 }.sorted()
+    if (positivos.isEmpty()) return 1.0
+    val maxReal = positivos.last()
+    if (positivos.size < 4) return maxReal
+
+    val q1 = percentilLineal(positivos, 0.25)
+    val q3 = percentilLineal(positivos, 0.75)
+    val iqr = q3 - q1
+    val limiteOutlier = if (iqr > 0.0) q3 + 1.5 * iqr else q3 * 1.5
+
+    if (maxReal > limiteOutlier * 1.15) {
+        val maxNormal = positivos.filter { it <= limiteOutlier }.maxOrNull() ?: q3
+        val topeAjustado = maxNormal * 1.15
+        if (topeAjustado in 1.0..maxReal * 0.95) {
+            return topeAjustado
+        }
+    }
+    return maxReal
+}
+
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
 val categoriasIngresoDefault = listOf("Nómina", "Bizum", "Transferencia", "Devolución", "Otros")
 
@@ -3642,6 +3677,8 @@ fun GraficoTemporalAhorroDialog(
         labelAcumulado = "Ahorro acumulado",
         labelTotal = "Total ahorrado",
         mensajeVacio = "No hay movimientos de ahorro registrados",
+        mostrarAcumulado = true,
+        ajustarEjeYPorOutliers = true,
         puntos = puntos,
         onDismiss = onDismiss
     )
@@ -3668,6 +3705,7 @@ fun GraficoTemporalNominasDialog(
         labelTotal = "Total nóminas",
         mensajeVacio = "No hay nóminas registradas",
         mostrarAcumulado = false,
+        ajustarEjeYPorOutliers = false,
         puntos = puntos,
         onDismiss = onDismiss
     )
@@ -3684,6 +3722,7 @@ private fun GraficoEvolucionTemporalDialog(
     labelTotal: String,
     mensajeVacio: String,
     mostrarAcumulado: Boolean = true,
+    ajustarEjeYPorOutliers: Boolean = false,
     puntos: List<PuntoAhorroMensual>,
     onDismiss: () -> Unit
 ) {
@@ -3716,12 +3755,23 @@ private fun GraficoEvolucionTemporalDialog(
         }
     }
 
-    val valores = remember(puntos, modoAcumulado) {
-        puntos.map { if (modoAcumulado) it.ahorroAcumulado else it.ahorroMes }
+    val valores = remember(puntos, modoAcumulado, mostrarAcumulado) {
+        val usarAcumulado = mostrarAcumulado && modoAcumulado
+        puntos.map { if (usarAcumulado) it.ahorroAcumulado else it.ahorroMes }
     }
-    val maxValor = remember(valores) {
-        (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    val maxValor = remember(valores, ajustarEjeYPorOutliers, modoAcumulado, mostrarAcumulado) {
+        val usarAcumulado = mostrarAcumulado && modoAcumulado
+        if (ajustarEjeYPorOutliers && !usarAcumulado) {
+            calcularTopeEjeYRobusto(valores)
+        } else {
+            (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+        }
     }
+    val cantidadFueraDeRango = remember(valores, maxValor) {
+        valores.count { it > maxValor * 1.0001 }
+    }
+    val hayValoresFueraDeRango = cantidadFueraDeRango > 0
+    val colorOutlier = Color(0xFFD97706)
 
     val chartScrollState = rememberScrollState()
     LaunchedEffect(puntos.size) {
@@ -4044,9 +4094,11 @@ private fun GraficoEvolucionTemporalDialog(
                                         horizontalAlignment = Alignment.End
                                     ) {
                                         Text(
-                                            text = currencyCompactFormat.format(maxValor),
+                                            text = if (hayValoresFueraDeRango) "≥${currencyCompactFormat.format(maxValor)}"
+                                                   else currencyCompactFormat.format(maxValor),
                                             fontSize = 9.5.sp,
-                                            color = MaterialTheme.colorScheme.outline,
+                                            fontWeight = if (hayValoresFueraDeRango) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (hayValoresFueraDeRango) colorOutlier else MaterialTheme.colorScheme.outline,
                                             maxLines = 1
                                         )
                                         Text(
@@ -4222,26 +4274,39 @@ private fun GraficoEvolucionTemporalDialog(
                                                                 )
                                                             }
 
-                                                            // Puntos de cada mes
+                                                            // Puntos de cada mes (con marcador superior ámbar si el valor supera el tope del eje Y)
                                                             coords.forEachIndexed { idx, pt ->
                                                                 val isSel = idx == indiceSeleccionado
-                                                                if (isSel) {
+                                                                val fueraDeRango = valores[idx] > maxValor * 1.0001
+                                                                val colorPunto = if (fueraDeRango) colorOutlier else if (isSel) colorAhorroOscuro else colorAhorro
+                                                                if (isSel || fueraDeRango) {
                                                                     drawCircle(
-                                                                        color = colorAhorro.copy(alpha = 0.22f),
+                                                                        color = colorPunto.copy(alpha = 0.22f),
                                                                         radius = 9.dp.toPx(),
                                                                         center = pt
                                                                     )
                                                                 }
                                                                 drawCircle(
                                                                     color = surfaceColor,
-                                                                    radius = if (isSel) 5.5.dp.toPx() else 4.dp.toPx(),
+                                                                    radius = if (isSel || fueraDeRango) 5.5.dp.toPx() else 4.dp.toPx(),
                                                                     center = pt
                                                                 )
                                                                 drawCircle(
-                                                                    color = if (isSel) colorAhorroOscuro else colorAhorro,
-                                                                    radius = if (isSel) 4.dp.toPx() else 2.8.dp.toPx(),
+                                                                    color = colorPunto,
+                                                                    radius = if (isSel || fueraDeRango) 4.dp.toPx() else 2.8.dp.toPx(),
                                                                     center = pt
                                                                 )
+                                                                if (fueraDeRango) {
+                                                                    val triSize = 4.dp.toPx()
+                                                                    val triBaseY = (pt.y - 6.5.dp.toPx()).coerceAtLeast(triSize + 1f)
+                                                                    val triPath = Path().apply {
+                                                                        moveTo(pt.x, triBaseY - triSize)
+                                                                        lineTo(pt.x - triSize, triBaseY)
+                                                                        lineTo(pt.x + triSize, triBaseY)
+                                                                        close()
+                                                                    }
+                                                                    drawPath(path = triPath, color = colorOutlier)
+                                                                }
                                                             }
                                                         }
 
@@ -4326,6 +4391,15 @@ private fun GraficoEvolucionTemporalDialog(
                                             }
                                         }
                                     }
+                                }
+
+                                if (hayValoresFueraDeRango) {
+                                    Text(
+                                        text = "▲ $cantidadFueraDeRango ${if (cantidadFueraDeRango == 1) "mes supera" else "meses superan"} el tope del eje (escala ajustada a la mayoría)",
+                                        fontSize = 10.sp,
+                                        color = colorOutlier,
+                                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+                                    )
                                 }
                             }
                         }

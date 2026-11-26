@@ -11,6 +11,7 @@ import com.example.appgastos.data.db.GastosDatabaseHelper
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.ResumenMes
 import com.example.appgastos.data.model.TipoTransaccion
+import com.example.appgastos.ui.screens.CatalogoIconos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -216,6 +217,68 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     private val _palabrasClaveIngreso = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     val palabrasClaveIngreso: StateFlow<Map<String, List<String>>> = _palabrasClaveIngreso.asStateFlow()
 
+    private fun prefKeyIcono(categoria: String, esGasto: Boolean): String {
+        val tipo = if (esGasto) "gasto" else "ingreso"
+        val norm = normalizarTexto(categoria)
+        return "pref_icono_${tipo}_$norm"
+    }
+
+    fun obtenerIconoCategoria(categoria: String, esGasto: Boolean): String? {
+        val key = prefKeyIcono(categoria, esGasto)
+        val iconId = prefs.getString(key, null)?.trim()?.ifEmpty { null } ?: return null
+        return if (CatalogoIconos.esIconoValidoParaTipo(iconId, esGasto)) iconId else null
+    }
+
+    private fun cargarTodosIconosGasto(categorias: List<String>): Map<String, String> {
+        return categorias.mapNotNull { cat ->
+            val iconId = obtenerIconoCategoria(cat, esGasto = true)
+            if (iconId != null) cat to iconId else null
+        }.toMap()
+    }
+
+    private fun cargarTodosIconosIngreso(categorias: List<String>): Map<String, String> {
+        return categorias.mapNotNull { cat ->
+            val iconId = obtenerIconoCategoria(cat, esGasto = false)
+            if (iconId != null) cat to iconId else null
+        }.toMap()
+    }
+
+    private val _iconosCategoriasGasto = MutableStateFlow<Map<String, String>>(emptyMap())
+    val iconosCategoriasGasto: StateFlow<Map<String, String>> = _iconosCategoriasGasto.asStateFlow()
+
+    private val _iconosCategoriasIngreso = MutableStateFlow<Map<String, String>>(emptyMap())
+    val iconosCategoriasIngreso: StateFlow<Map<String, String>> = _iconosCategoriasIngreso.asStateFlow()
+
+    fun guardarIconoCategoria(categoria: String, esGasto: Boolean, iconId: String?) {
+        val cleanIconId = iconId?.trim()?.ifEmpty { null }
+        if (cleanIconId != null && !CatalogoIconos.esIconoValidoParaTipo(cleanIconId, esGasto)) {
+            return
+        }
+        val key = prefKeyIcono(categoria, esGasto)
+        if (cleanIconId != null) {
+            prefs.edit().putString(key, cleanIconId).apply()
+        } else {
+            prefs.edit().remove(key).apply()
+        }
+        if (esGasto) {
+            val current = _iconosCategoriasGasto.value.toMutableMap()
+            if (cleanIconId != null) {
+                current[categoria] = cleanIconId
+            } else {
+                current.remove(categoria)
+            }
+            _iconosCategoriasGasto.value = current
+        } else {
+            val current = _iconosCategoriasIngreso.value.toMutableMap()
+            if (cleanIconId != null) {
+                current[categoria] = cleanIconId
+            } else {
+                current.remove(categoria)
+            }
+            _iconosCategoriasIngreso.value = current
+        }
+    }
+
     fun guardarPalabrasClave(categoria: String, esGasto: Boolean, textoComas: String) {
         val key = prefKeyPalabras(categoria, esGasto)
         val palabrasList = textoComas.split(",")
@@ -343,6 +406,11 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             .remove(prefKeyPalabras(antigua, true))
             .apply()
         _palabrasClaveGasto.value = cargarTodasPalabrasGasto(updated)
+        val iconoPrevio = obtenerIconoCategoria(antigua, esGasto = true)
+        if (iconoPrevio != null) {
+            guardarIconoCategoria(clean, esGasto = true, iconoPrevio)
+            guardarIconoCategoria(antigua, esGasto = true, null)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.renameCategoria(antigua, clean)
             cargarGastos()
@@ -364,6 +432,11 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
             .remove(prefKeyPalabras(antigua, false))
             .apply()
         _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(updated)
+        val iconoPrevio = obtenerIconoCategoria(antigua, esGasto = false)
+        if (iconoPrevio != null) {
+            guardarIconoCategoria(clean, esGasto = false, iconoPrevio)
+            guardarIconoCategoria(antigua, esGasto = false, null)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             dbHelper.renameCategoria(antigua, clean)
             cargarGastos()
@@ -377,6 +450,7 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         guardarCategoriasGasto(updated)
         prefs.edit().remove(prefKeyPalabras(categoria, true)).apply()
         _palabrasClaveGasto.value = cargarTodasPalabrasGasto(updated)
+        guardarIconoCategoria(categoria, esGasto = true, null)
         return true
     }
 
@@ -386,17 +460,20 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         guardarCategoriasIngreso(updated)
         prefs.edit().remove(prefKeyPalabras(categoria, false)).apply()
         _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(updated)
+        guardarIconoCategoria(categoria, esGasto = false, null)
         return true
     }
 
     fun restaurarCategoriasPorDefecto() {
         val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith("pref_palabras_") }.forEach { editor.remove(it) }
+        prefs.all.keys.filter { it.startsWith("pref_palabras_") || it.startsWith("pref_icono_") }.forEach { editor.remove(it) }
         editor.apply()
         guardarCategoriasGasto(DEFAULT_CATEGORIAS_GASTO)
         guardarCategoriasIngreso(DEFAULT_CATEGORIAS_INGRESO)
         _palabrasClaveGasto.value = cargarTodasPalabrasGasto(DEFAULT_CATEGORIAS_GASTO)
         _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(DEFAULT_CATEGORIAS_INGRESO)
+        _iconosCategoriasGasto.value = emptyMap()
+        _iconosCategoriasIngreso.value = emptyMap()
     }
 
     private val _gastosOriginales = MutableStateFlow<List<Gasto>>(emptyList())
@@ -479,6 +556,8 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
     init {
         _palabrasClaveGasto.value = cargarTodasPalabrasGasto(_categoriasGasto.value)
         _palabrasClaveIngreso.value = cargarTodasPalabrasIngreso(_categoriasIngreso.value)
+        _iconosCategoriasGasto.value = cargarTodosIconosGasto(_categoriasGasto.value)
+        _iconosCategoriasIngreso.value = cargarTodosIconosIngreso(_categoriasIngreso.value)
         cargarGastos()
     }
 

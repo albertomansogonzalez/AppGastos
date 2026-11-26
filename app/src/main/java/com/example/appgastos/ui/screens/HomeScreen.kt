@@ -13,6 +13,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +25,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +35,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.SendToMobile
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -38,31 +48,46 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -74,12 +99,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -100,17 +133,183 @@ import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.ResumenMes
 import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.viewmodel.GastosViewModel
+import java.text.Normalizer
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 enum class CriterioOrden {
     FECHA,
     CANTIDAD,
     CATEGORIA
+}
+
+fun obtenerCategoriasParaFiltro(
+    filtroTipo: String,
+    categoriasGasto: List<String>,
+    movimientos: List<Gasto>
+): List<String> {
+    if (filtroTipo != "GASTOS") return emptyList()
+    val base = categoriasGasto + movimientos.filter { !it.esIngreso }.map { it.categoria }
+    return base
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+}
+
+fun filtrarPorCategoria(
+    movimientos: List<Gasto>,
+    categoriaSeleccionada: String?
+): List<Gasto> {
+    if (categoriaSeleccionada.isNullOrBlank()) return movimientos
+    return movimientos.filter { it.categoria.equals(categoriaSeleccionada, ignoreCase = true) }
+}
+
+private fun normalizarParaBusqueda(texto: String): String {
+    val decomposed = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
+    return decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+}
+
+fun filtrarPorTexto(
+    movimientos: List<Gasto>,
+    textoBusqueda: String
+): List<Gasto> {
+    val query = textoBusqueda.trim()
+    if (query.isEmpty()) return movimientos
+    val normalizado = normalizarParaBusqueda(query)
+    return movimientos.filter { gasto ->
+        normalizarParaBusqueda(gasto.concepto).contains(normalizado) ||
+            normalizarParaBusqueda(gasto.categoria).contains(normalizado) ||
+            (gasto.descripcion != null && normalizarParaBusqueda(gasto.descripcion).contains(normalizado))
+    }
+}
+
+data class PuntoAhorroMensual(
+    val mesKey: String,
+    val etiquetaCorta: String,
+    val etiquetaLarga: String,
+    val ahorroMes: Double,
+    val ahorroAcumulado: Double,
+    val cantidadMovimientos: Int
+)
+
+fun calcularEvolucionAhorroMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> =
+    calcularEvolucionMensualFiltrada(todosLosMovimientos) { !it.esIngreso && it.esAhorro }
+
+fun calcularEvolucionNominasMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> =
+    calcularEvolucionMensualFiltrada(todosLosMovimientos) { it.esNomina }
+
+private fun calcularEvolucionMensualFiltrada(
+    todosLosMovimientos: List<Gasto>,
+    predicado: (Gasto) -> Boolean
+): List<PuntoAhorroMensual> {
+    val movimientosFiltrados = todosLosMovimientos.filter(predicado)
+    if (movimientosFiltrados.isEmpty()) return emptyList()
+
+    val porMes = movimientosFiltrados.groupBy { it.mesKey }
+    val limites = FiltroMesAnioHelper.obtenerLimites(porMes.keys.toList()) ?: return emptyList()
+    val (minYear, minMonth) = limites.first
+    val (maxYear, maxMonth) = limites.second
+
+    val resultado = mutableListOf<PuntoAhorroMensual>()
+    var acumulado = 0.0
+    var y = minYear
+    var m = minMonth
+    while (y < maxYear || (y == maxYear && m <= maxMonth)) {
+        val mesKey = FiltroMesAnioHelper.formatoMesKey(y, m)
+        val movsMes = porMes[mesKey].orEmpty()
+        val sumaMes = movsMes.sumOf { it.monto }
+        acumulado += sumaMes
+        val nombreMes = FiltroMesAnioHelper.nombreMes(m)
+        val abrev = nombreMes.take(3)
+        val anioCorto = (y % 100).toString().padStart(2, '0')
+        resultado.add(
+            PuntoAhorroMensual(
+                mesKey = mesKey,
+                etiquetaCorta = "$abrev $anioCorto",
+                etiquetaLarga = "$nombreMes $y",
+                ahorroMes = sumaMes,
+                ahorroAcumulado = acumulado,
+                cantidadMovimientos = movsMes.size
+            )
+        )
+        m++
+        if (m > 12) {
+            m = 1
+            y++
+        }
+    }
+    return resultado
+}
+
+fun calcularZoomHorizontalAhorro(
+    zoomActual: Float,
+    factorPinza: Float,
+    minZoom: Float,
+    maxZoom: Float
+): Float {
+    if (!factorPinza.isFinite() || factorPinza <= 0f) return zoomActual.coerceIn(minZoom, maxZoom)
+    return (zoomActual * factorPinza).coerceIn(minZoom, maxZoom)
+}
+
+fun calcularScrollTrasZoomHorizontal(
+    scrollActual: Float,
+    centroideX: Float,
+    zoomAnterior: Float,
+    zoomNuevo: Float
+): Int {
+    if (zoomAnterior <= 0f || !zoomAnterior.isFinite() || !zoomNuevo.isFinite()) {
+        return scrollActual.roundToInt().coerceAtLeast(0)
+    }
+    val ratio = zoomNuevo / zoomAnterior
+    return ((scrollActual + centroideX) * ratio - centroideX)
+        .roundToInt()
+        .coerceAtLeast(0)
+}
+
+enum class ModoEscalaEjeX {
+    MESES_CON_ANIO, // >= 44dp por mes: "Ene 26", "Feb 26"...
+    MESES_CORTOS,   // 34dp..44dp por mes: "Ene", "Feb", "Mar"...
+    SOLO_ANIOS      // < 34dp por mes (zoom alejado): "2024", "2025", "2026"
+}
+
+data class BloqueAnioEjeX(
+    val anio: String,
+    val indiceInicio: Int,
+    val cantidadMeses: Int
+)
+
+fun determinarModoEscalaEjeX(anchoPorMesDp: Float): ModoEscalaEjeX = when {
+    anchoPorMesDp < 34f -> ModoEscalaEjeX.SOLO_ANIOS
+    anchoPorMesDp < 44f -> ModoEscalaEjeX.MESES_CORTOS
+    else -> ModoEscalaEjeX.MESES_CON_ANIO
+}
+
+fun agruparBloquesAnioEjeX(puntos: List<PuntoAhorroMensual>): List<BloqueAnioEjeX> {
+    if (puntos.isEmpty()) return emptyList()
+    val bloques = mutableListOf<BloqueAnioEjeX>()
+    var anioActual = puntos.first().mesKey.substringBefore("-")
+    var inicioActual = 0
+    var conteoActual = 1
+    for (i in 1 until puntos.size) {
+        val anio = puntos[i].mesKey.substringBefore("-")
+        if (anio == anioActual) {
+            conteoActual++
+        } else {
+            bloques.add(BloqueAnioEjeX(anioActual, inicioActual, conteoActual))
+            anioActual = anio
+            inicioActual = i
+            conteoActual = 1
+        }
+    }
+    bloques.add(BloqueAnioEjeX(anioActual, inicioActual, conteoActual))
+    return bloques
 }
 
 val categoriasDisponibles = listOf("Alimentación", "Transporte", "Gasolina", "Restaurante", "Hogar", "Internet", "Ocio", "Ropa", "Regalo", "Donaciones", "Ahorro", "Otros")
@@ -135,6 +334,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
     val resumenPorMeses by viewModel.resumenPorMeses.collectAsState()
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    val iconosGasto by viewModel.iconosCategoriasGasto.collectAsState()
+    val iconosIngreso by viewModel.iconosCategoriasIngreso.collectAsState()
     val enmascararActivado by viewModel.enmascarar.collectAsState()
     val factorEnmascaramiento by viewModel.factorEnmascaramiento.collectAsState()
 
@@ -148,6 +349,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showConfigCategoriasDialog by remember { mutableStateOf(false) }
     var showSeleccionarMesDialog by remember { mutableStateOf(false) }
     var showDiagramaCategoriasDialog by remember { mutableStateOf(false) }
+    var showGraficoAhorroDialog by remember { mutableStateOf(false) }
+    var showGraficoNominasDialog by remember { mutableStateOf(false) }
     var showSumaGastosDialog by remember { mutableStateOf(false) }
     var gastoParaModificarCategoria by remember { mutableStateOf<Gasto?>(null) }
     var mesSeleccionado by remember { mutableStateOf("TODOS") } // "TODOS" o "yyyy-MM" (ej. "2026-11")
@@ -162,8 +365,19 @@ fun HomeScreen(viewModel: GastosViewModel) {
     }
 
     var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
+    var filtroCategoria by remember { mutableStateOf<String?>(null) } // null = Todas las categorías
+    var expandedFiltroCategoria by remember { mutableStateOf(false) }
+    var mostrarBuscador by remember { mutableStateOf(false) }
+    var textoBusqueda by remember { mutableStateOf("") }
+    val buscadorFocusRequester = remember { FocusRequester() }
     var criterioOrden by remember { mutableStateOf(CriterioOrden.FECHA) } // CriterioOrden.FECHA por defecto
     var ordenDescendente by remember { mutableStateOf(true) }
+
+    LaunchedEffect(mostrarBuscador) {
+        if (mostrarBuscador) {
+            buscadorFocusRequester.requestFocus()
+        }
+    }
 
     // 1. Filtrar primero por el mes seleccionado
     val gastosDelMes = remember(gastos, mesSeleccionado) {
@@ -185,28 +399,57 @@ fun HomeScreen(viewModel: GastosViewModel) {
         }
     }
 
+    // Categorías de gasto disponibles para el filtro desplegable (solo activo cuando filtroTipo == "GASTOS")
+    val categoriasParaFiltro = remember(filtroTipo, categoriasGasto, gastosFiltradosPorTipo) {
+        obtenerCategoriasParaFiltro(filtroTipo, categoriasGasto, gastosFiltradosPorTipo)
+    }
+
+    // Si se sale de "GASTOS" o la categoría activa ya no pertenece a gastos, limpiar el filtro y cerrar menú
+    LaunchedEffect(filtroTipo, categoriasParaFiltro) {
+        if (filtroTipo != "GASTOS") {
+            filtroCategoria = null
+            expandedFiltroCategoria = false
+        } else if (filtroCategoria != null && categoriasParaFiltro.none { it.equals(filtroCategoria, ignoreCase = true) }) {
+            filtroCategoria = null
+        }
+    }
+
+    // 2b. Filtrar por categoría seleccionada (solo aplica cuando filtroTipo == "GASTOS")
+    val gastosFiltradosPorTipoYCategoria = remember(gastosFiltradosPorTipo, filtroTipo, filtroCategoria) {
+        if (filtroTipo == "GASTOS") {
+            filtrarPorCategoria(gastosFiltradosPorTipo, filtroCategoria)
+        } else {
+            gastosFiltradosPorTipo
+        }
+    }
+
+    // 2c. Filtrar por texto buscado (concepto, descripción o categoría)
+    val gastosFiltradosPorTexto = remember(gastosFiltradosPorTipoYCategoria, textoBusqueda) {
+        filtrarPorTexto(gastosFiltradosPorTipoYCategoria, textoBusqueda)
+    }
+
     // 3. Ordenar según el criterio seleccionado (Fecha, Cantidad o Categoría)
-    val gastosFiltrados = remember(gastosFiltradosPorTipo, criterioOrden, ordenDescendente) {
+    val gastosFiltrados = remember(gastosFiltradosPorTexto, criterioOrden, ordenDescendente) {
         when (criterioOrden) {
             CriterioOrden.FECHA -> {
                 if (ordenDescendente) {
-                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.fecha }.thenByDescending { it.id })
+                    gastosFiltradosPorTexto.sortedWith(compareByDescending<Gasto> { it.fecha }.thenByDescending { it.id })
                 } else {
-                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.fecha }.thenBy { it.id })
+                    gastosFiltradosPorTexto.sortedWith(compareBy<Gasto> { it.fecha }.thenBy { it.id })
                 }
             }
             CriterioOrden.CANTIDAD -> {
                 if (ordenDescendente) {
-                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.monto }.thenByDescending { it.fecha })
+                    gastosFiltradosPorTexto.sortedWith(compareByDescending<Gasto> { it.monto }.thenByDescending { it.fecha })
                 } else {
-                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.monto }.thenByDescending { it.fecha })
+                    gastosFiltradosPorTexto.sortedWith(compareBy<Gasto> { it.monto }.thenByDescending { it.fecha })
                 }
             }
             CriterioOrden.CATEGORIA -> {
                 if (ordenDescendente) {
-                    gastosFiltradosPorTipo.sortedWith(compareByDescending<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
+                    gastosFiltradosPorTexto.sortedWith(compareByDescending<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
                 } else {
-                    gastosFiltradosPorTipo.sortedWith(compareBy<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
+                    gastosFiltradosPorTexto.sortedWith(compareBy<Gasto> { it.categoria.lowercase() }.thenByDescending { it.fecha })
                 }
             }
         }
@@ -481,34 +724,298 @@ fun HomeScreen(viewModel: GastosViewModel) {
             // Cabecera de la sección de movimientos
             item {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Historial de Movimientos",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (filtroTipo == "GASTOS" && gastosFiltradosPorTipo.isNotEmpty()) {
-                        FilledTonalButton(
-                            onClick = { showDiagramaCategoriasDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PieChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Gráfico",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Historial de Movimientos",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val tieneAhorros = remember(gastos) { gastos.any { !it.esIngreso && it.esAhorro } }
+                        val tieneNominas = remember(gastos) { gastos.any { it.esNomina } }
+                        if (gastosDelMes.isNotEmpty() || (filtroTipo == "AHORRO" && tieneAhorros) || (filtroTipo == "NOMINAS" && tieneNominas)) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Botón pequeño de lupa para buscar por texto
+                                if (gastosDelMes.isNotEmpty()) {
+                                    val busquedaActiva = mostrarBuscador || textoBusqueda.isNotBlank()
+                                    Surface(
+                                        onClick = {
+                                            if (mostrarBuscador) {
+                                                mostrarBuscador = false
+                                                textoBusqueda = ""
+                                            } else {
+                                                mostrarBuscador = true
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = if (busquedaActiva) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.secondaryContainer,
+                                        border = if (busquedaActiva) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = "Buscar movimientos",
+                                                tint = if (busquedaActiva) MaterialTheme.colorScheme.primary
+                                                       else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Botón de gráfico temporal en la pestaña de Nóminas (junto a la lupa)
+                                if (filtroTipo == "NOMINAS" && tieneNominas) {
+                                    FilledTonalButton(
+                                        onClick = { showGraficoNominasDialog = true },
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = Color(0xFF10B981).copy(alpha = 0.16f),
+                                            contentColor = Color(0xFF047857)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                            contentDescription = "Gráfico temporal de nóminas",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Gráfico",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                // Botón de gráfico temporal en la pestaña de Ahorro (junto a la lupa)
+                                if (filtroTipo == "AHORRO" && tieneAhorros) {
+                                    FilledTonalButton(
+                                        onClick = { showGraficoAhorroDialog = true },
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = Color(0xFF0D9488).copy(alpha = 0.16f),
+                                            contentColor = Color(0xFF0F766E)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                            contentDescription = "Gráfico temporal de ahorro",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Gráfico",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                if (filtroTipo == "GASTOS" && gastosDelMes.isNotEmpty()) {
+                                    val conteoPorCategoria = remember(gastosFiltradosPorTipo) {
+                                        gastosFiltradosPorTipo.groupingBy { it.categoria.lowercase() }.eachCount()
+                                    }
+                                    // Botón pequeño de filtro por categoría de gasto (a la izquierda de "Gráfico")
+                                    Box {
+                                        val catActiva = filtroCategoria
+                                        val iconoActivoId = catActiva?.let { iconosGasto[it] }
+                                        val colorActivo = catActiva?.let { colorCategoria(it, esIngreso = false) }
+
+                                        Surface(
+                                            onClick = { expandedFiltroCategoria = true },
+                                            shape = CircleShape,
+                                            color = if (colorActivo != null) colorActivo.copy(alpha = 0.16f)
+                                                    else MaterialTheme.colorScheme.secondaryContainer,
+                                            border = if (colorActivo != null) BorderStroke(1.5.dp, colorActivo) else null,
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                if (catActiva != null && colorActivo != null) {
+                                                    Icon(
+                                                        imageVector = iconoCategoria(catActiva, esIngreso = false, iconoPersonalizadoId = iconoActivoId),
+                                                        contentDescription = "Filtro categoría: $catActiva",
+                                                        tint = colorActivo,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.FilterList,
+                                                        contentDescription = "Filtrar por categoría",
+                                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        DropdownMenu(
+                                            expanded = expandedFiltroCategoria,
+                                            onDismissRequest = { expandedFiltroCategoria = false },
+                                            modifier = Modifier
+                                                .widthIn(min = 280.dp)
+                                                .heightIn(max = 560.dp)
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Todas las categorías (${gastosFiltradosPorTipo.size})",
+                                                        fontSize = 16.sp,
+                                                        fontWeight = if (filtroCategoria == null) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.FilterList,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                },
+                                                trailingIcon = if (filtroCategoria == null) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                } else null,
+                                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                                                onClick = {
+                                                    filtroCategoria = null
+                                                    expandedFiltroCategoria = false
+                                                }
+                                            )
+                                            HorizontalDivider()
+                                            categoriasParaFiltro.forEach { cat ->
+                                                val count = conteoPorCategoria[cat.lowercase()] ?: 0
+                                                val iconoId = iconosGasto[cat]
+                                                val isSelected = filtroCategoria?.equals(cat, ignoreCase = true) == true
+
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = "$cat ($count)",
+                                                            fontSize = 16.sp,
+                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = iconoCategoria(cat, esIngreso = false, iconoPersonalizadoId = iconoId),
+                                                            contentDescription = null,
+                                                            tint = colorCategoria(cat, esIngreso = false),
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    },
+                                                    trailingIcon = if (isSelected) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                    } else null,
+                                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                                                    onClick = {
+                                                        filtroCategoria = cat
+                                                        expandedFiltroCategoria = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (gastosFiltradosPorTipo.isNotEmpty()) {
+                                        FilledTonalButton(
+                                            onClick = { showDiagramaCategoriasDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.height(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PieChart,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = "Gráfico",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    // Campo de búsqueda desplegable al pulsar la lupa
+                    AnimatedVisibility(
+                        visible = mostrarBuscador,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        OutlinedTextField(
+                            value = textoBusqueda,
+                            onValueChange = { textoBusqueda = it },
+                            placeholder = {
+                                Text(
+                                    text = "Buscar por concepto, descripción o categoría...",
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (textoBusqueda.isNotEmpty()) {
+                                            textoBusqueda = ""
+                                        } else {
+                                            mostrarBuscador = false
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = if (textoBusqueda.isNotEmpty()) "Limpiar búsqueda" else "Cerrar buscador",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(buscadorFocusRequester)
+                        )
                     }
                 }
             }
@@ -758,12 +1265,31 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 tint = MaterialTheme.colorScheme.outline
                             )
                             Text(
-                                text = if (filtroTipo == "NOMINAS") "No hay ninguna nómina para este periodo" else "No hay movimientos para este filtro",
+                                text = when {
+                                    textoBusqueda.isNotBlank() -> "No hay movimientos que coincidan con \"${textoBusqueda.trim()}\""
+                                    filtroCategoria != null -> "No hay movimientos en \"$filtroCategoria\" para este periodo"
+                                    filtroTipo == "NOMINAS" -> "No hay ninguna nómina para este periodo"
+                                    else -> "No hay movimientos para este filtro"
+                                },
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.outline
+                                color = MaterialTheme.colorScheme.outline,
+                                textAlign = TextAlign.Center
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (textoBusqueda.isNotBlank()) {
+                                    TextButton(onClick = { textoBusqueda = "" }) {
+                                        Text("Limpiar búsqueda")
+                                    }
+                                }
+                                if (filtroCategoria != null) {
+                                    TextButton(onClick = { filtroCategoria = null }) {
+                                        Text("Todas las categorías")
+                                    }
+                                }
                                 if (filtroTipo != "TODOS") {
                                     TextButton(onClick = { filtroTipo = "TODOS" }) {
                                         Text("Ver todos los tipos")
@@ -783,6 +1309,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     GastoItemCard(
                         gasto = gasto,
                         todosLosMovimientos = gastos,
+                        iconoPersonalizadoId = if (gasto.esIngreso) iconosIngreso[gasto.categoria] else iconosGasto[gasto.categoria],
                         onClick = { gastoParaModificarCategoria = gasto }
                     )
                 }
@@ -872,6 +1399,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
             gasto = gastoAModificar,
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
             todosLosMovimientos = gastos,
+            iconosMap = if (gastoAModificar.esIngreso) iconosIngreso else iconosGasto,
             onGuardar = { nuevaCategoria, nuevaDescripcion, nuevosBizums ->
                 viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion, nuevosBizums)
                 gastoParaModificarCategoria = null
@@ -905,6 +1433,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
             periodoTexto = textoPeriodoFecha,
             mesSeleccionadoInicial = mesSeleccionado,
             resumenPorMeses = resumenPorMeses,
+            iconosMap = iconosGasto,
             onSeleccionarMes = { nuevoMes -> mesSeleccionado = nuevoMes },
             onFechaClick = { showSeleccionarMesDialog = true },
             canDecrement = canDecMonth,
@@ -912,6 +1441,22 @@ fun HomeScreen(viewModel: GastosViewModel) {
             onAnterior = onAnterior,
             onSiguiente = onSiguiente,
             onDismiss = { showDiagramaCategoriasDialog = false }
+        )
+    }
+
+    // Diálogo para mostrar gráfico temporal con la evolución del ahorro
+    if (showGraficoAhorroDialog) {
+        GraficoTemporalAhorroDialog(
+            todosLosMovimientos = gastos,
+            onDismiss = { showGraficoAhorroDialog = false }
+        )
+    }
+
+    // Diálogo para mostrar gráfico temporal con la evolución de las nóminas
+    if (showGraficoNominasDialog) {
+        GraficoTemporalNominasDialog(
+            todosLosMovimientos = gastos,
+            onDismiss = { showGraficoNominasDialog = false }
         )
     }
 
@@ -1579,6 +2124,14 @@ fun colorCategoria(categoria: String, esIngreso: Boolean = false): Color {
     if (cat.contains("ropa") || cat.contains("vestir") || cat.contains("moda") || cat.contains("calzado") || cat.contains("zapato")) return Color(0xFFC026D3)
     if (cat.contains("donacion") || cat.contains("donación") || cat.contains("donativo") || cat.contains("ong")) return Color(0xFF14B8A6)
     if (cat.contains("aliment") || cat.contains("comida") || cat.contains("supermerc")) return Color(0xFFE53935)
+    if (cat.contains("taxi")) return Color(0xFFEAB308)
+    if (cat.contains("parking") || cat.contains("aparcam")) return Color(0xFF1D4ED8)
+    if (cat.contains("peluquer") || cat.contains("barber")) return Color(0xFF8B5CF6)
+    if (cat.contains("bebe") || cat.contains("bebé")) return Color(0xFFF472B6)
+    if (cat.contains("planta") || cat.contains("jardin")) return Color(0xFF16A34A)
+    if (cat.contains("mueble")) return Color(0xFFB45309)
+    if (cat.contains("interes") || cat.contains("interés")) return Color(0xFF0D9488)
+    if (cat.contains("movil") || cat.contains("móvil")) return Color(0xFF3B82F6)
     if (cat.contains("transporte")) return Color(0xFF0284C7)
     if (cat.contains("ocio")) return Color(0xFF8B5CF6)
     if (cat.contains("hogar")) return Color(0xFFF59E0B)
@@ -2031,11 +2584,12 @@ fun ValidacionCsvDialog(
 fun GastoItemCard(
     gasto: Gasto,
     todosLosMovimientos: List<Gasto> = emptyList(),
+    iconoPersonalizadoId: String? = null,
     onClick: () -> Unit = {}
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
-    val icono = iconoCategoria(gasto.categoria, gasto.esIngreso)
+    val icono = iconoCategoria(gasto.categoria, gasto.esIngreso, iconoPersonalizadoId)
     val colorCat = colorCategoria(gasto.categoria, gasto.esIngreso)
 
     val tieneBizums = !gasto.esIngreso && gasto.bizumsEnlazados.isNotEmpty()
@@ -2230,16 +2784,35 @@ val ManzanaIcon: ImageVector by lazy {
     ).build()
 }
 
-fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
+fun iconoCategoria(
+    categoria: String,
+    esIngreso: Boolean = false,
+    iconoPersonalizadoId: String? = null
+): ImageVector {
+    if (iconoPersonalizadoId != null) {
+        val vector = CatalogoIconos.buscarVector(iconoPersonalizadoId, esGasto = !esIngreso)
+        if (vector != null) return vector
+    }
     val cat = categoria.lowercase()
+    if (esIngreso) {
+        return when {
+            cat.contains("nomina") || cat.contains("nómina") || cat.contains("salario") || cat.contains("sueldo") -> Icons.Default.Payments
+            cat.contains("bizum") -> Icons.AutoMirrored.Filled.SendToMobile
+            cat.contains("transferencia") || cat.contains("traspaso") -> Icons.Default.SwapHoriz
+            cat.contains("devolucion") || cat.contains("devolución") || cat.contains("reembolso") -> Icons.Default.CurrencyExchange
+            cat.contains("interes") || cat.contains("interés") || cat.contains("dividendo") || cat.contains("rendimiento") -> Icons.Default.Percent
+            cat.contains("venta") -> Icons.Default.Sell
+            cat.contains("premio") || cat.contains("bonus") || cat.contains("extra") -> Icons.Default.EmojiEvents
+            cat.contains("banco") -> Icons.Default.AccountBalance
+            cat.contains("otros") -> Icons.Default.MoreHoriz
+            else -> Icons.AutoMirrored.Filled.TrendingUp
+        }
+    }
     if (cat.contains("aliment") || cat.contains("comida") || cat.contains("manzana")) {
         return ManzanaIcon
     }
     if (cat.contains("ahorro") || cat.contains("hucha")) {
         return Icons.Default.Savings
-    }
-    if (cat.contains("nomina") || cat.contains("nómina") || cat.contains("salario") || cat.contains("sueldo")) {
-        return Icons.Default.Payments
     }
     if (cat.contains("gasolin") || cat.contains("combustible") || cat.contains("diesel") || cat.contains("gasoil")) {
         return Icons.Default.LocalGasStation
@@ -2259,7 +2832,27 @@ fun iconoCategoria(categoria: String, esIngreso: Boolean = false): ImageVector {
     if (cat.contains("restauran") || cat.contains("bar") || cat.contains("cafeter") || cat.contains("cenas") || cat.contains("comidas fuera")) {
         return Icons.Default.Restaurant
     }
-    if (esIngreso) return Icons.AutoMirrored.Filled.TrendingUp
+    if (cat.contains("parking") || cat.contains("aparcam") || cat.contains("estacionam")) {
+        return Icons.Default.LocalParking
+    }
+    if (cat.contains("taxi") || cat.contains("uber") || cat.contains("cabify")) {
+        return Icons.Default.LocalTaxi
+    }
+    if (cat.contains("mueble") || cat.contains("sofa") || cat.contains("silla") || cat.contains("decoracion")) {
+        return Icons.Default.Chair
+    }
+    if (cat.contains("planta") || cat.contains("jardin") || cat.contains("flor")) {
+        return Icons.Default.LocalFlorist
+    }
+    if (cat.contains("bebe") || cat.contains("bebé") || cat.contains("niño") || cat.contains("guarderia")) {
+        return Icons.Default.ChildCare
+    }
+    if (cat.contains("peluquer") || cat.contains("barber")) {
+        return Icons.Default.ContentCut
+    }
+    if (cat.contains("movil") || cat.contains("móvil") || cat.contains("telefono") || cat.contains("teléfono") || cat.contains("smartphone")) {
+        return Icons.Default.Smartphone
+    }
     return when {
         cat.contains("transporte") -> Icons.Default.DirectionsCar
         cat.contains("ocio") -> Icons.Default.Movie
@@ -2530,6 +3123,7 @@ fun DiagramaCategoriasDialog(
     periodoTexto: String,
     mesSeleccionadoInicial: String = "TODOS",
     resumenPorMeses: List<ResumenMes> = emptyList(),
+    iconosMap: Map<String, String> = emptyMap(),
     onSeleccionarMes: (String) -> Unit = {},
     onFechaClick: () -> Unit = {},
     canDecrement: Boolean = false,
@@ -2905,56 +3499,6 @@ fun DiagramaCategoriasDialog(
                                 }
                             }
 
-                            // Resumen con categorías y mayor gasto
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp, horizontal = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceAround,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = "Categorías",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "${itemsDeEsteMes.size}",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(28.dp)
-                                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    )
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = "Mayor gasto",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = itemsDeEsteMes.firstOrNull()?.categoria ?: "-",
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = itemsDeEsteMes.firstOrNull()?.color ?: MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
                             // Listado desglosado por categoría
                             Text(
                                 text = "Desglose por Categoría",
@@ -2994,7 +3538,7 @@ fun DiagramaCategoriasDialog(
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
-                                                            imageVector = iconoCategoria(item.categoria),
+                                                            imageVector = iconoCategoria(item.categoria, iconoPersonalizadoId = iconosMap[item.categoria]),
                                                             contentDescription = null,
                                                             tint = item.color,
                                                             modifier = Modifier.size(17.dp)
@@ -3052,6 +3596,794 @@ fun DiagramaCategoriasDialog(
                                                     .fillMaxHeight()
                                                     .clip(RoundedCornerShape(3.dp))
                                                     .background(item.color)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Cerrar", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Diálogo que muestra la evolución temporal del ahorro (vista mensual y acumulada).
+ */
+@Composable
+fun GraficoTemporalAhorroDialog(
+    todosLosMovimientos: List<Gasto>,
+    onDismiss: () -> Unit
+) {
+    val puntos = remember(todosLosMovimientos) {
+        calcularEvolucionAhorroMensual(todosLosMovimientos)
+    }
+    GraficoEvolucionTemporalDialog(
+        titulo = "Evolución del Ahorro",
+        icono = Icons.Default.Savings,
+        colorPrincipal = Color(0xFF0D9488),
+        colorOscuro = Color(0xFF0F766E),
+        labelMensual = "Ahorro mensual",
+        labelAcumulado = "Ahorro acumulado",
+        labelTotal = "Total ahorrado",
+        mensajeVacio = "No hay movimientos de ahorro registrados",
+        puntos = puntos,
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * Diálogo que muestra la evolución temporal de las nóminas (solo vista mensual).
+ */
+@Composable
+fun GraficoTemporalNominasDialog(
+    todosLosMovimientos: List<Gasto>,
+    onDismiss: () -> Unit
+) {
+    val puntos = remember(todosLosMovimientos) {
+        calcularEvolucionNominasMensual(todosLosMovimientos)
+    }
+    GraficoEvolucionTemporalDialog(
+        titulo = "Evolución de Nóminas",
+        icono = Icons.Default.Payments,
+        colorPrincipal = Color(0xFF10B981),
+        colorOscuro = Color(0xFF047857),
+        labelMensual = "Nómina mensual",
+        labelAcumulado = "Total acumulado",
+        labelTotal = "Total nóminas",
+        mensajeVacio = "No hay nóminas registradas",
+        mostrarAcumulado = false,
+        puntos = puntos,
+        onDismiss = onDismiss
+    )
+}
+
+@Composable
+private fun GraficoEvolucionTemporalDialog(
+    titulo: String,
+    icono: ImageVector,
+    colorPrincipal: Color,
+    colorOscuro: Color,
+    labelMensual: String,
+    labelAcumulado: String,
+    labelTotal: String,
+    mensajeVacio: String,
+    mostrarAcumulado: Boolean = true,
+    puntos: List<PuntoAhorroMensual>,
+    onDismiss: () -> Unit
+) {
+    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale("es", "ES")) }
+    val currencyCompactFormat = remember {
+        NumberFormat.getCurrencyInstance(Locale("es", "ES")).apply {
+            maximumFractionDigits = 0
+        }
+    }
+
+    var modoAcumulado by remember { mutableStateOf(false) } // false = Mensual, true = Acumulado
+    var indiceSeleccionado by remember(puntos) { mutableStateOf((puntos.size - 1).coerceAtLeast(0)) }
+    var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
+    var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
+
+    val colorAhorro = colorPrincipal
+    val colorAhorroOscuro = colorOscuro
+    val gridLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+
+    val totalAcumulado = puntos.lastOrNull()?.ahorroAcumulado ?: 0.0
+    val mediaMensual = if (puntos.isNotEmpty()) totalAcumulado / puntos.size else 0.0
+    val mejorMes = remember(puntos) { puntos.maxByOrNull { it.ahorroMes } }
+
+    val rangoTexto = remember(puntos) {
+        when {
+            puntos.isEmpty() -> "Sin datos"
+            puntos.size == 1 -> puntos.first().etiquetaLarga
+            else -> "${puntos.first().etiquetaCorta} - ${puntos.last().etiquetaCorta}"
+        }
+    }
+
+    val valores = remember(puntos, modoAcumulado) {
+        puntos.map { if (modoAcumulado) it.ahorroAcumulado else it.ahorroMes }
+    }
+    val maxValor = remember(valores) {
+        (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    }
+
+    val chartScrollState = rememberScrollState()
+    LaunchedEffect(puntos.size) {
+        if (puntos.size > 6) {
+            chartScrollState.scrollTo(chartScrollState.maxValue)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .heightIn(max = 680.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                // Cabecera
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colorAhorro.copy(alpha = 0.15f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = icono,
+                                    contentDescription = null,
+                                    tint = colorAhorro,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = titulo,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = rangoTexto,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cerrar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                if (puntos.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = icono,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = mensajeVacio,
+                                color = MaterialTheme.colorScheme.outline,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Selector Mensual / Acumulado (solo si está habilitada la vista acumulada)
+                        if (mostrarAcumulado) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !modoAcumulado,
+                                    onClick = { modoAcumulado = false },
+                                    label = { Text(labelMensual, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
+                                        selectedLabelColor = colorAhorroOscuro
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = modoAcumulado,
+                                    onClick = { modoAcumulado = true },
+                                    label = { Text(labelAcumulado, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = colorAhorro.copy(alpha = 0.18f),
+                                        selectedLabelColor = colorAhorroOscuro
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // Resumen KPI (Total, Media mensual, Mejor mes)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = colorAhorro.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, colorAhorro.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = labelTotal,
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = currencyFormat.format(totalAcumulado),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorAhorroOscuro
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(28.dp)
+                                        .background(colorAhorro.copy(alpha = 0.25f))
+                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Media / mes",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = currencyFormat.format(mediaMensual),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(28.dp)
+                                        .background(colorAhorro.copy(alpha = 0.25f))
+                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Mejor mes",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = mejorMes?.let { currencyCompactFormat.format(it.ahorroMes) } ?: "-",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorAhorro
+                                    )
+                                    if (mejorMes != null) {
+                                        Text(
+                                            text = mejorMes.etiquetaCorta,
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Detalle del mes seleccionado en el gráfico
+                        val puntoActivo = puntos.getOrNull(indiceSeleccionado)
+                        if (puntoActivo != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = puntoActivo.etiquetaLarga,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${puntoActivo.cantidadMovimientos} ${if (puntoActivo.cantidadMovimientos == 1) "movimiento" else "movimientos"}",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = currencyFormat.format(if (mostrarAcumulado && modoAcumulado) puntoActivo.ahorroAcumulado else puntoActivo.ahorroMes),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorAhorroOscuro
+                                        )
+                                        if (mostrarAcumulado) {
+                                            Text(
+                                                text = if (modoAcumulado) {
+                                                    "Mes: ${currencyFormat.format(puntoActivo.ahorroMes)}"
+                                                } else {
+                                                    "Acum.: ${currencyFormat.format(puntoActivo.ahorroAcumulado)}"
+                                                },
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Gráfico temporal (línea + área con eje Y, scroll horizontal y zoom por pinza)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, top = 8.dp, end = 10.dp, bottom = 10.dp)
+                            ) {
+                                // Barra superior discreta con ayuda de zoom y botón de restablecer si está activo
+                                if (puntos.size >= 2) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 4.dp, end = 2.dp, bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Pellizca para hacer zoom horizontal",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                        if (abs(zoomHorizontal - 1f) > 0.03f) {
+                                            Surface(
+                                                onClick = { zoomHorizontal = 1f },
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = colorAhorro.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = "${(zoomHorizontal * 100).roundToInt()}% · Restablecer",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colorAhorroOscuro,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    // Eje Y fijo a la izquierda
+                                    Column(
+                                        modifier = Modifier
+                                            .width(54.dp)
+                                            .height(170.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        horizontalAlignment = Alignment.End
+                                    ) {
+                                        Text(
+                                            text = currencyCompactFormat.format(maxValor),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = currencyCompactFormat.format(maxValor / 2.0),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = currencyCompactFormat.format(0.0),
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 1
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(6.dp))
+
+                                    // Área del gráfico con detección de pinza (2 dedos) para zoom horizontal y scroll (1 dedo)
+                                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                        val viewportWidthDp = maxWidth.coerceAtLeast(1.dp)
+                                        val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 54).dp)
+                                        val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
+                                        val maxZoom = 4.0f
+                                        val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
+
+                                        LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
+                                            val target = pendingScrollTarget
+                                            if (target != null) {
+                                                chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
+                                                pendingScrollTarget = null
+                                            }
+                                        }
+
+                                        val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
+                                        val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
+                                        val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .pointerInput(minZoom, maxZoom, puntos.size) {
+                                                    if (puntos.size < 2) return@pointerInput
+                                                    awaitEachGesture {
+                                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                                        do {
+                                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                                            val pressedChanges = event.changes.filter { it.pressed }
+                                                            if (pressedChanges.size >= 2) {
+                                                                val zoomChange = event.calculateZoom()
+                                                                if (zoomChange != 1f && zoomChange.isFinite()) {
+                                                                    val oldZoom = zoomHorizontal
+                                                                    val newZoom = calcularZoomHorizontalAhorro(
+                                                                        zoomActual = oldZoom,
+                                                                        factorPinza = zoomChange,
+                                                                        minZoom = minZoom,
+                                                                        maxZoom = maxZoom
+                                                                    )
+                                                                    if (newZoom != oldZoom) {
+                                                                        val centroid = event.calculateCentroid(useCurrent = false)
+                                                                        val centroidX = if (centroid.isSpecified) centroid.x else size.width / 2f
+                                                                        pendingScrollTarget = calcularScrollTrasZoomHorizontal(
+                                                                            scrollActual = chartScrollState.value.toFloat(),
+                                                                            centroideX = centroidX,
+                                                                            zoomAnterior = oldZoom,
+                                                                            zoomNuevo = newZoom
+                                                                        )
+                                                                        zoomHorizontal = newZoom
+                                                                    }
+                                                                }
+                                                                pressedChanges.forEach { it.consume() }
+                                                            }
+                                                        } while (event.changes.any { it.pressed })
+                                                    }
+                                                }
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(chartScrollState)
+                                            ) {
+                                                Column(modifier = Modifier.width(anchoGraficoDp)) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(170.dp)
+                                                    ) {
+                                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                                            val padTop = 14.dp.toPx()
+                                                            val padBottom = 10.dp.toPx()
+                                                            val padX = 20.dp.toPx()
+                                                            val usableHeight = (size.height - padTop - padBottom).coerceAtLeast(1f)
+                                                            val usableWidth = (size.width - padX * 2).coerceAtLeast(1f)
+
+                                                            // Líneas horizontales de referencia (100%, 50%, 0%)
+                                                            listOf(0f, 0.5f, 1f).forEach { frac ->
+                                                                val y = padTop + usableHeight * frac
+                                                                drawLine(
+                                                                    color = gridLineColor,
+                                                                    start = Offset(0f, y),
+                                                                    end = Offset(size.width, y),
+                                                                    strokeWidth = 1.dp.toPx()
+                                                                )
+                                                            }
+
+                                                            val coords = valores.mapIndexed { idx, value ->
+                                                                val x = if (valores.size == 1) {
+                                                                    size.width / 2f
+                                                                } else {
+                                                                    padX + (usableWidth * idx / (valores.size - 1).toFloat())
+                                                                }
+                                                                val ratio = (value / maxValor).toFloat().coerceIn(0f, 1f)
+                                                                val y = padTop + usableHeight * (1f - ratio)
+                                                                Offset(x, y)
+                                                            }
+
+                                                            val baseY = padTop + usableHeight
+
+                                                            if (coords.size >= 2) {
+                                                                // Área rellena con degradado bajo la línea
+                                                                val areaPath = Path().apply {
+                                                                    moveTo(coords.first().x, baseY)
+                                                                    coords.forEach { pt -> lineTo(pt.x, pt.y) }
+                                                                    lineTo(coords.last().x, baseY)
+                                                                    close()
+                                                                }
+                                                                drawPath(
+                                                                    path = areaPath,
+                                                                    brush = Brush.verticalGradient(
+                                                                        colors = listOf(
+                                                                            colorAhorro.copy(alpha = 0.28f),
+                                                                            colorAhorro.copy(alpha = 0.02f)
+                                                                        ),
+                                                                        startY = padTop,
+                                                                        endY = baseY
+                                                                    )
+                                                                )
+
+                                                                // Línea de evolución temporal
+                                                                val linePath = Path().apply {
+                                                                    moveTo(coords.first().x, coords.first().y)
+                                                                    for (i in 1 until coords.size) {
+                                                                        lineTo(coords[i].x, coords[i].y)
+                                                                    }
+                                                                }
+                                                                drawPath(
+                                                                    path = linePath,
+                                                                    color = colorAhorro,
+                                                                    style = Stroke(
+                                                                        width = 2.8.dp.toPx(),
+                                                                        cap = StrokeCap.Round,
+                                                                        join = StrokeJoin.Round
+                                                                    )
+                                                                )
+                                                            } else if (coords.size == 1) {
+                                                                // Un solo mes: línea vertical hasta el punto
+                                                                drawLine(
+                                                                    color = colorAhorro.copy(alpha = 0.35f),
+                                                                    start = Offset(coords[0].x, baseY),
+                                                                    end = coords[0],
+                                                                    strokeWidth = 6.dp.toPx(),
+                                                                    cap = StrokeCap.Round
+                                                                )
+                                                            }
+
+                                                            // Línea guía vertical en el mes seleccionado
+                                                            coords.getOrNull(indiceSeleccionado)?.let { sel ->
+                                                                drawLine(
+                                                                    color = colorAhorro.copy(alpha = 0.35f),
+                                                                    start = Offset(sel.x, padTop),
+                                                                    end = Offset(sel.x, baseY),
+                                                                    strokeWidth = 1.2.dp.toPx()
+                                                                )
+                                                            }
+
+                                                            // Puntos de cada mes
+                                                            coords.forEachIndexed { idx, pt ->
+                                                                val isSel = idx == indiceSeleccionado
+                                                                if (isSel) {
+                                                                    drawCircle(
+                                                                        color = colorAhorro.copy(alpha = 0.22f),
+                                                                        radius = 9.dp.toPx(),
+                                                                        center = pt
+                                                                    )
+                                                                }
+                                                                drawCircle(
+                                                                    color = surfaceColor,
+                                                                    radius = if (isSel) 5.5.dp.toPx() else 4.dp.toPx(),
+                                                                    center = pt
+                                                                )
+                                                                drawCircle(
+                                                                    color = if (isSel) colorAhorroOscuro else colorAhorro,
+                                                                    radius = if (isSel) 4.dp.toPx() else 2.8.dp.toPx(),
+                                                                    center = pt
+                                                                )
+                                                            }
+                                                        }
+
+                                                        // Zonas pulsables transparentes sobre cada mes del gráfico
+                                                        Row(modifier = Modifier.fillMaxSize()) {
+                                                            puntos.forEachIndexed { idx, _ ->
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .fillMaxHeight()
+                                                                        .clickable { indiceSeleccionado = idx }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Etiquetas del eje X: solo años cuando el zoom está muy alejado, meses al acercar
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    if (modoEscalaEjeX == ModoEscalaEjeX.SOLO_ANIOS) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            bloquesAnio.forEachIndexed { idxBloque, bloque ->
+                                                                val contieneSeleccionado = indiceSeleccionado in bloque.indiceInicio until (bloque.indiceInicio + bloque.cantidadMeses)
+                                                                if (idxBloque > 0) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .width(1.dp)
+                                                                            .height(12.dp)
+                                                                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                                                    )
+                                                                }
+                                                                val anchoBloqueDp = bloque.cantidadMeses * anchoPorMesDp
+                                                                val textoAnio = if (anchoBloqueDp < 28f && bloque.anio.length == 4) {
+                                                                    "'${bloque.anio.takeLast(2)}"
+                                                                } else {
+                                                                    bloque.anio
+                                                                }
+                                                                Text(
+                                                                    text = textoAnio,
+                                                                    fontSize = 10.5.sp,
+                                                                    fontWeight = if (contieneSeleccionado) FontWeight.Bold else FontWeight.Medium,
+                                                                    color = if (contieneSeleccionado) colorAhorroOscuro else MaterialTheme.colorScheme.outline,
+                                                                    textAlign = TextAlign.Center,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .weight(bloque.cantidadMeses.toFloat())
+                                                                        .clickable {
+                                                                            indiceSeleccionado = (bloque.indiceInicio + bloque.cantidadMeses / 2)
+                                                                                .coerceIn(0, puntos.lastIndex)
+                                                                        }
+                                                                )
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                                            puntos.forEachIndexed { idx, punto ->
+                                                                val isSel = idx == indiceSeleccionado
+                                                                val textoMes = if (modoEscalaEjeX == ModoEscalaEjeX.MESES_CORTOS) {
+                                                                    punto.etiquetaCorta.substringBefore(" ")
+                                                                } else {
+                                                                    punto.etiquetaCorta
+                                                                }
+                                                                Text(
+                                                                    text = textoMes,
+                                                                    fontSize = 9.5.sp,
+                                                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                                                    color = if (isSel) colorAhorroOscuro else MaterialTheme.colorScheme.outline,
+                                                                    textAlign = TextAlign.Center,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clickable { indiceSeleccionado = idx }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Listado cronológico inverso por mes
+                        Text(
+                            text = "Desglose por mes",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        puntos.indices.reversed().forEach { idx ->
+                            val punto = puntos[idx]
+                            val isSel = idx == indiceSeleccionado
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { indiceSeleccionado = idx },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSel) colorAhorro.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = if (isSel) 1.5.dp else 1.dp,
+                                    color = if (isSel) colorAhorro else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = punto.etiquetaLarga,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${punto.cantidadMovimientos} ${if (punto.cantidadMovimientos == 1) "movimiento" else "movimientos"}",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "+${currencyFormat.format(punto.ahorroMes)}",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (punto.ahorroMes > 0.0) colorAhorroOscuro else MaterialTheme.colorScheme.outline
+                                        )
+                                        if (mostrarAcumulado) {
+                                            Text(
+                                                text = "Acum.: ${currencyFormat.format(punto.ahorroAcumulado)}",
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -3217,6 +4549,201 @@ fun NuevoGastoDialog(
 }
 
 /**
+ * Diálogo para seleccionar un icono de la lista de todos los iconos disponibles en el catálogo.
+ */
+@Composable
+fun SelectorIconoDialog(
+    categoria: String,
+    esGasto: Boolean,
+    iconoActualId: String?,
+    onIconoSeleccionado: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var queryBusqueda by remember { mutableStateOf("") }
+    val iconosDelTipo = remember(esGasto) { CatalogoIconos.iconosParaTipo(esGasto) }
+    val gruposDelTipo = remember(esGasto) { CatalogoIconos.gruposParaTipo(esGasto) }
+    var grupoSeleccionado by remember(esGasto) { mutableStateOf("Todos") }
+
+    val iconosFiltrados = remember(iconosDelTipo, queryBusqueda, grupoSeleccionado) {
+        iconosDelTipo.filter { item ->
+            val coincideGrupo = grupoSeleccionado == "Todos" || item.grupo.equals(grupoSeleccionado, ignoreCase = true)
+            val coincideTexto = queryBusqueda.isBlank() ||
+                item.nombre.contains(queryBusqueda, ignoreCase = true) ||
+                item.tags.any { it.contains(queryBusqueda.trim().lowercase()) }
+            coincideGrupo && coincideTexto
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 520.dp)
+            .padding(horizontal = 12.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Seleccionar icono",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            text = "Categoría: $categoria • Iconos de ${if (esGasto) "Gastos" else "Ingresos"}",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Buscador de iconos
+                OutlinedTextField(
+                    value = queryBusqueda,
+                    onValueChange = { queryBusqueda = it },
+                    placeholder = {
+                        Text(
+                            text = if (esGasto) "Buscar icono de gasto (coche, café, gym...)" else "Buscar icono de ingreso (nómina, bizum, intereses...)",
+                            fontSize = 12.sp
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        if (queryBusqueda.isNotEmpty()) {
+                            IconButton(onClick = { queryBusqueda = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Limpiar", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                )
+
+                // Chips de grupos de iconos
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(gruposDelTipo) { grupo ->
+                        val isSelected = grupo == grupoSeleccionado
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { grupoSeleccionado = grupo },
+                            label = { Text(grupo, fontSize = 11.sp) },
+                            modifier = Modifier.height(28.dp)
+                        )
+                    }
+                }
+
+                // Grid con todos los iconos
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 180.dp, max = 340.dp)
+                ) {
+                    if (iconosFiltrados.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No se encontraron iconos para \"$queryBusqueda\"",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 58.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(iconosFiltrados, key = { it.id }) { item ->
+                                val isSelected = item.id.equals(iconoActualId, ignoreCase = true)
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onIconoSeleccionado(item.id) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isSelected) item.color.copy(alpha = 0.22f)
+                                            else item.color.copy(alpha = 0.08f),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 0.5.dp,
+                                        color = if (isSelected) item.color
+                                                else item.color.copy(alpha = 0.35f)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = item.icon,
+                                            contentDescription = item.nombre,
+                                            tint = item.color,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Text(
+                                            text = item.nombre,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (isSelected) item.color else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onIconoSeleccionado(null) }) {
+                Text("Restablecer por defecto", fontSize = 12.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", fontSize = 12.sp)
+            }
+        }
+    )
+}
+
+/**
  * Diálogo de configuración para visualizar y modificar las categorías de gastos e ingresos
  */
 @Composable
@@ -3226,6 +4753,8 @@ fun ConfiguracionCategoriasDialog(
 ) {
     val categoriasGasto by viewModel.categoriasGasto.collectAsState()
     val categoriasIngreso by viewModel.categoriasIngreso.collectAsState()
+    val iconosGasto by viewModel.iconosCategoriasGasto.collectAsState()
+    val iconosIngreso by viewModel.iconosCategoriasIngreso.collectAsState()
     val palabrasClaveGasto by viewModel.palabrasClaveGasto.collectAsState()
     val palabrasClaveIngreso by viewModel.palabrasClaveIngreso.collectAsState()
     val enmascararActivado by viewModel.enmascarar.collectAsState()
@@ -3235,6 +4764,8 @@ fun ConfiguracionCategoriasDialog(
     var textoEdicion by remember { mutableStateOf("") }
     var categoriaEditandoPalabras by remember { mutableStateOf<String?>(null) }
     var textoPalabrasEdicion by remember { mutableStateOf("") }
+    var categoriaParaIcono by remember { mutableStateOf<String?>(null) }
+    var showSelectorIconos by remember { mutableStateOf(false) }
     var showDialogRecalcular by remember { mutableStateOf(false) }
     var categoriaParaGuardar by remember { mutableStateOf<Triple<String, Boolean, String>?>(null) }
     var mensajeError by remember { mutableStateOf<String?>(null) }
@@ -3242,6 +4773,25 @@ fun ConfiguracionCategoriasDialog(
     val esGasto = pestanaSeleccionada == 0
     val listaActual = if (esGasto) categoriasGasto else categoriasIngreso
     val mapaPalabrasActual = if (esGasto) palabrasClaveGasto else palabrasClaveIngreso
+    val mapaIconosActual = if (esGasto) iconosGasto else iconosIngreso
+
+    if (showSelectorIconos && categoriaParaIcono != null) {
+        val cat = categoriaParaIcono!!
+        SelectorIconoDialog(
+            categoria = cat,
+            esGasto = esGasto,
+            iconoActualId = mapaIconosActual[cat],
+            onIconoSeleccionado = { iconId ->
+                viewModel.guardarIconoCategoria(cat, esGasto, iconId)
+                showSelectorIconos = false
+                categoriaParaIcono = null
+            },
+            onDismiss = {
+                showSelectorIconos = false
+                categoriaParaIcono = null
+            }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3314,8 +4864,8 @@ fun ConfiguracionCategoriasDialog(
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        text = if (enmascararActivado) "Activo: datos divididos entre un valor aleatorio (3-12)"
-                                               else "Divide todos los datos mostrados entre un valor aleatorio (3-12)",
+                                        text = if (enmascararActivado) "Activo: valores reales ocultos"
+                                               else "Ocultar valores reales",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.outline
                                     )
@@ -3531,16 +5081,20 @@ fun ConfiguracionCategoriasDialog(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(colorCategoria(cat, !esGasto).copy(alpha = 0.15f)),
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(colorCategoria(cat, !esGasto).copy(alpha = 0.15f))
+                                                .clickable {
+                                                    categoriaParaIcono = cat
+                                                    showSelectorIconos = true
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = iconoCategoria(cat, !esGasto),
-                                                contentDescription = null,
+                                                imageVector = iconoCategoria(cat, !esGasto, mapaIconosActual[cat]),
+                                                contentDescription = "Cambiar icono de $cat",
                                                 tint = colorCategoria(cat, !esGasto),
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                         Text(
@@ -3555,6 +5109,22 @@ fun ConfiguracionCategoriasDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
+                                        // Botón Cambiar icono
+                                        IconButton(
+                                            onClick = {
+                                                categoriaParaIcono = cat
+                                                showSelectorIconos = true
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Palette,
+                                                contentDescription = "Cambiar icono de $cat",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+
                                         // Botón Modificar / Editar nombre
                                         IconButton(
                                             onClick = {
@@ -3798,6 +5368,7 @@ fun ModificarCategoriaDialog(
     gasto: Gasto,
     categorias: List<String>,
     todosLosMovimientos: List<Gasto> = emptyList(),
+    iconosMap: Map<String, String> = emptyMap(),
     onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?, nuevosBizums: Set<Long>) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
@@ -4026,7 +5597,7 @@ fun ModificarCategoriaDialog(
                                 onClick = { categoriaSeleccionada = cat },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = iconoCategoria(cat, gasto.esIngreso),
+                                        imageVector = iconoCategoria(cat, gasto.esIngreso, iconosMap[cat]),
                                         contentDescription = null,
                                         tint = colorCategoria(cat, gasto.esIngreso),
                                         modifier = Modifier.size(16.dp)

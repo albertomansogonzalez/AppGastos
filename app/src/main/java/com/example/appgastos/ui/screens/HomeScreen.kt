@@ -475,6 +475,15 @@ fun calcularEvolucionAhorroAnual(puntosMensuales: List<PuntoAhorroMensual>): Lis
     }
 }
 
+/**
+ * Calcula el porcentaje de ahorro respecto a las nóminas (totalAhorro / totalNominas * 100).
+ * Devuelve null si no hay nóminas (> 0) en el periodo para evitar división por cero.
+ */
+fun calcularPorcentajeAhorroSobreNominas(totalAhorro: Double, totalNominas: Double): Double? {
+    if (totalNominas <= 0.0) return null
+    return (totalAhorro / totalNominas) * 100.0
+}
+
 enum class ModoGraficoEvolucion {
     MENSUAL,
     ANUAL,
@@ -1855,19 +1864,25 @@ fun ResumenFinancieroCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
 
-            // Fila 1: Total Ingresos y Total Ahorro
+            // Fila 1: Porcentaje de Ahorro (Ahorro / Nóminas) y Total Ahorro
+            val porcentajeAhorro = remember(totalAhorro, totalNominas) {
+                calcularPorcentajeAhorroSobreNominas(totalAhorro, totalNominas)
+            }
+            val textoPorcentajeAhorro = remember(porcentajeAhorro) {
+                porcentajeAhorro?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "—"
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MetricaResumenItem(
-                    label = "Ingresos",
-                    valor = "+${currencyFormat.format(totalIngresos)}",
-                    icono = Icons.AutoMirrored.Filled.TrendingUp,
-                    colorIcono = Color(0xFF047857),
-                    fondoIcono = Color(0xFF10B981).copy(alpha = 0.2f),
-                    colorValor = Color(0xFF047857),
+                    label = "% Ahorro",
+                    valor = textoPorcentajeAhorro,
+                    icono = Icons.Default.Percent,
+                    colorIcono = Color(0xFF0D9488),
+                    fondoIcono = Color(0xFF0D9488).copy(alpha = 0.18f),
+                    colorValor = if (porcentajeAhorro != null) Color(0xFF0D9488) else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f)
                 )
 

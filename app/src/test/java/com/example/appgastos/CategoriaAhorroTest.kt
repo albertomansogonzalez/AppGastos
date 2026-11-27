@@ -7,6 +7,7 @@ import com.example.appgastos.ui.screens.agruparBloquesAnioEjeX
 import com.example.appgastos.ui.screens.calcularEvolucionAhorroAnual
 import com.example.appgastos.ui.screens.calcularEvolucionAhorroMensual
 import com.example.appgastos.ui.screens.calcularEvolucionNominasMensual
+import com.example.appgastos.ui.screens.calcularPorcentajeAhorroSobreNominas
 import com.example.appgastos.ui.screens.calcularScrollTrasZoomHorizontal
 import com.example.appgastos.ui.screens.calcularSuavizadoMensual
 import com.example.appgastos.ui.screens.calcularTopeEjeYRobusto
@@ -345,5 +346,14 @@ class CategoriaAhorroTest {
         assertEquals(2, anuales[2].cantidadMovimientos)
         assertEquals(2, anuales[2].mesesCubiertos)
         assertEquals(300.0, anuales[2].mediaMensualAnio, 0.001)
+    }
+
+    @Test
+    fun testPorcentajeAhorroSobreNominas() {
+        assertEquals(25.0, calcularPorcentajeAhorroSobreNominas(500.0, 2000.0)!!, 0.001)
+        assertEquals(0.0, calcularPorcentajeAhorroSobreNominas(0.0, 1800.0)!!, 0.001)
+        assertEquals(125.0, calcularPorcentajeAhorroSobreNominas(2500.0, 2000.0)!!, 0.001)
+        org.junit.Assert.assertNull(calcularPorcentajeAhorroSobreNominas(300.0, 0.0))
+        org.junit.Assert.assertNull(calcularPorcentajeAhorroSobreNominas(0.0, 0.0))
     }
 }

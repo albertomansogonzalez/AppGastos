@@ -4125,9 +4125,6 @@ private fun GraficoBarrasTemporalGastosContent(
     var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
     var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
 
-    val totalGastos = puntos.lastOrNull()?.ahorroAcumulado ?: 0.0
-    val mediaMensual = totalGastos / puntos.size.coerceAtLeast(1)
-    val mesMayorGasto = remember(puntos) { puntos.maxByOrNull { it.ahorroMes } }
     val valoresMensuales = remember(puntos) { puntos.map { it.ahorroMes } }
 
     val chartScrollState = rememberScrollState()
@@ -4141,81 +4138,6 @@ private fun GraficoBarrasTemporalGastosContent(
         modifier = modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Resumen KPI (Total, Media / mes, Mayor gasto)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = colorBarra.copy(alpha = 0.08f),
-            border = BorderStroke(1.dp, colorBarra.copy(alpha = 0.25f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Total gastos",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = currencyCompactFormat.format(totalGastos),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorBarraOscuro
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(28.dp)
-                        .background(colorBarra.copy(alpha = 0.25f))
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Media / mes",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = currencyCompactFormat.format(mediaMensual),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(28.dp)
-                        .background(colorBarra.copy(alpha = 0.25f))
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Mayor gasto",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = mesMayorGasto?.let { currencyCompactFormat.format(it.ahorroMes) } ?: "-",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorBarra
-                    )
-                    if (mesMayorGasto != null) {
-                        Text(
-                            text = mesMayorGasto.etiquetaCorta,
-                            fontSize = 9.5.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
-            }
-        }
-
         // Detalle del mes seleccionado en el gráfico de barras
         val puntoActivo = puntos.getOrNull(indiceSeleccionado)
         if (puntoActivo != null) {

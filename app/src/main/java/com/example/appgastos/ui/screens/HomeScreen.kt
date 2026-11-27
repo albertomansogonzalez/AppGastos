@@ -1224,21 +1224,25 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 if (filtroTipo == "GASTOS" && tieneGastos) {
                                     // Botón circular para abrir el diagrama de barras temporal de "Gastos por Mes"
                                     val hayFiltroOBusquedaGastos = filtroCategoria != null || textoBusqueda.isNotBlank()
+                                    val colorBotonBarras = filtroCategoria?.let { colorCategoria(it, esIngreso = false) }
                                     Surface(
                                         onClick = {
                                             graficoGastosMensualesFiltrado = hayFiltroOBusquedaGastos
                                             showGraficoGastosMensualesDialog = true
                                         },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                                        border = if (hayFiltroOBusquedaGastos) BorderStroke(1.2.dp, MaterialTheme.colorScheme.error) else null,
+                                        color = colorBotonBarras?.copy(alpha = 0.16f)
+                                            ?: MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                        border = if (hayFiltroOBusquedaGastos) {
+                                            BorderStroke(1.2.dp, colorBotonBarras ?: MaterialTheme.colorScheme.error)
+                                        } else null,
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Default.BarChart,
                                                 contentDescription = "Gastos por mes",
-                                                tint = MaterialTheme.colorScheme.error,
+                                                tint = colorBotonBarras ?: MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -4056,6 +4060,22 @@ fun GraficoBarrasGastosMensualesDialog(
     onDismiss: () -> Unit
 ) {
     val hayFiltros = !categoriaFiltro.isNullOrBlank() || textoBusqueda.isNotBlank()
+    val colorCategoriaActiva = remember(categoriaFiltro) {
+        categoriaFiltro?.takeIf { it.isNotBlank() }?.let { colorCategoria(it, esIngreso = false) }
+    }
+    val colorGraficoPrincipal = colorCategoriaActiva ?: Color(0xFFEF4444)
+    val colorGraficoOscuro = remember(colorCategoriaActiva) {
+        if (colorCategoriaActiva != null) {
+            Color(
+                red = (colorCategoriaActiva.red * 0.78f).coerceIn(0f, 1f),
+                green = (colorCategoriaActiva.green * 0.78f).coerceIn(0f, 1f),
+                blue = (colorCategoriaActiva.blue * 0.78f).coerceIn(0f, 1f),
+                alpha = 1f
+            )
+        } else {
+            Color(0xFFB91C1C)
+        }
+    }
     val puntos = remember(todosLosMovimientos, categoriaFiltro, textoBusqueda) {
         calcularEvolucionGastosMensual(
             todosLosMovimientos = todosLosMovimientos,
@@ -4101,14 +4121,15 @@ fun GraficoBarrasGastosMensualesDialog(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            color = colorCategoriaActiva?.copy(alpha = 0.16f)
+                                ?: MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                             modifier = Modifier.size(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.BarChart,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = colorCategoriaActiva ?: MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -4191,6 +4212,8 @@ fun GraficoBarrasGastosMensualesDialog(
                 GraficoBarrasTemporalGastosContent(
                     puntos = puntos,
                     mesInicialKey = mesInicialKey,
+                    colorBarra = colorGraficoPrincipal,
+                    colorBarraOscuro = colorGraficoOscuro,
                     mensajeVacio = if (hayFiltros) "No hay gastos que coincidan con el filtro" else "No hay gastos registrados para mostrar",
                     onVerCategoriasMes = onVerCategoriasMes,
                     modifier = Modifier
@@ -4223,6 +4246,8 @@ fun GraficoBarrasGastosMensualesDialog(
 private fun GraficoBarrasTemporalGastosContent(
     puntos: List<PuntoAhorroMensual>,
     mesInicialKey: String,
+    colorBarra: Color = Color(0xFFEF4444),
+    colorBarraOscuro: Color = Color(0xFFB91C1C),
     mensajeVacio: String = "No hay gastos registrados para mostrar",
     onVerCategoriasMes: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -4259,8 +4284,6 @@ private fun GraficoBarrasTemporalGastosContent(
         return
     }
 
-    val colorBarra = Color(0xFFEF4444)
-    val colorBarraOscuro = Color(0xFFB91C1C)
     val gridLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
     val indiceInicial = remember(puntos, mesInicialKey) {

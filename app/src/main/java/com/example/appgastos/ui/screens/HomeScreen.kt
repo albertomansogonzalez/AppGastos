@@ -1545,6 +1545,14 @@ fun HomeScreen(viewModel: GastosViewModel) {
             canIncrement = canIncMonth,
             onAnterior = onAnterior,
             onSiguiente = onSiguiente,
+            onCategoriaClick = { categoriaSeleccionada, mesKeySeleccionado ->
+                mesSeleccionado = mesKeySeleccionado
+                filtroTipo = "GASTOS"
+                filtroCategoria = categoriaSeleccionada
+                textoBusqueda = ""
+                mostrarBuscador = false
+                showDiagramaCategoriasDialog = false
+            },
             onDismiss = { showDiagramaCategoriasDialog = false }
         )
     }
@@ -3285,6 +3293,7 @@ fun DiagramaCategoriasDialog(
     canIncrement: Boolean = false,
     onAnterior: () -> Unit = {},
     onSiguiente: () -> Unit = {},
+    onCategoriaClick: (categoria: String, mesKey: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
@@ -3665,6 +3674,7 @@ fun DiagramaCategoriasDialog(
 
                             itemsDeEsteMes.forEach { item ->
                                 Surface(
+                                    onClick = { onCategoriaClick(item.categoria, mesKey) },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surface,

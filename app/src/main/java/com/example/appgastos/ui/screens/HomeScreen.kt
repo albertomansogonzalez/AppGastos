@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
@@ -206,6 +207,57 @@ fun calcularEvolucionAhorroMensual(todosLosMovimientos: List<Gasto>): List<Punto
 
 fun calcularEvolucionNominasMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> =
     calcularEvolucionMensualFiltrada(todosLosMovimientos) { it.esNomina }
+
+/**
+ * Calcula la evolución temporal mensual de gastos reales (excluyendo ingresos, ahorros y gastos
+ * compensados inmediatamente, y descontando los Bizums enlazados para coincidir con el diagrama circular).
+ */
+fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> {
+    val movimientosPorMes = todosLosMovimientos.groupBy { it.mesKey }
+    val gastosPorMes = movimientosPorMes.mapValues { (_, movs) ->
+        Gasto.filtrarGastosSinIngresoAContinuacion(movs)
+    }.filterValues { it.isNotEmpty() }
+    if (gastosPorMes.isEmpty()) return emptyList()
+
+    val limites = FiltroMesAnioHelper.obtenerLimites(gastosPorMes.keys.toList()) ?: return emptyList()
+    val (minYear, minMonth) = limites.first
+    val (maxYear, maxMonth) = limites.second
+
+    val resultado = mutableListOf<PuntoAhorroMensual>()
+    var acumulado = 0.0
+    var y = minYear
+    var m = minMonth
+    while (y < maxYear || (y == maxYear && m <= maxMonth)) {
+        val mesKey = FiltroMesAnioHelper.formatoMesKey(y, m)
+        val gastosMes = gastosPorMes[mesKey].orEmpty()
+        val sumaMes = gastosMes.sumOf { maxOf(0.0, Gasto.calcularGastoNetoConBizums(it, todosLosMovimientos)) }
+        acumulado += sumaMes
+        val nombreMes = FiltroMesAnioHelper.nombreMes(m)
+        val abrev = nombreMes.take(3)
+        val anioCorto = (y % 100).toString().padStart(2, '0')
+        resultado.add(
+            PuntoAhorroMensual(
+                mesKey = mesKey,
+                etiquetaCorta = "$abrev $anioCorto",
+                etiquetaLarga = "$nombreMes $y",
+                ahorroMes = sumaMes,
+                ahorroAcumulado = acumulado,
+                cantidadMovimientos = gastosMes.size
+            )
+        )
+        m++
+        if (m > 12) {
+            m = 1
+            y++
+        }
+    }
+    return resultado
+}
+
+enum class VistaGraficoGastos {
+    CATEGORIAS,
+    BARRAS_MENSUALES
+}
 
 private fun calcularEvolucionMensualFiltrada(
     todosLosMovimientos: List<Gasto>,
@@ -827,7 +879,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
                         )
                         val tieneAhorros = remember(gastos) { gastos.any { !it.esIngreso && it.esAhorro } }
                         val tieneNominas = remember(gastos) { gastos.any { it.esNomina } }
-                        if (gastosDelMes.isNotEmpty() || (filtroTipo == "AHORRO" && tieneAhorros) || (filtroTipo == "NOMINAS" && tieneNominas)) {
+                        val tieneGastos = remember(gastos) { Gasto.filtrarGastosSinIngresoAContinuacion(gastos).isNotEmpty() }
+                        if (gastosDelMes.isNotEmpty() || (filtroTipo == "AHORRO" && tieneAhorros) || (filtroTipo == "NOMINAS" && tieneNominas) || (filtroTipo == "GASTOS" && tieneGastos)) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1063,25 +1116,25 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                             }
                                         }
                                     }
+                                }
 
-                                    if (gastosFiltradosPorTipo.isNotEmpty()) {
-                                        FilledTonalButton(
-                                            onClick = { showDiagramaCategoriasDialog = true },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            modifier = Modifier.height(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.PieChart,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = "Gráfico",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
+                                if (filtroTipo == "GASTOS" && tieneGastos) {
+                                    FilledTonalButton(
+                                        onClick = { showDiagramaCategoriasDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PieChart,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Gráfico",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }
@@ -3413,6 +3466,18 @@ fun DiagramaCategoriasDialog(
     val canScrollPrev = pagerState.currentPage > 0
     val canScrollNext = pagerState.currentPage < periodos.size - 1
 
+    var vistaActiva by remember { mutableStateOf(VistaGraficoGastos.CATEGORIAS) }
+    val puntosGastosMensuales = remember(todosLosMovimientos) {
+        calcularEvolucionGastosMensual(todosLosMovimientos)
+    }
+    val rangoGastosTexto = remember(puntosGastosMensuales) {
+        when {
+            puntosGastosMensuales.isEmpty() -> "Sin datos"
+            puntosGastosMensuales.size == 1 -> puntosGastosMensuales.first().etiquetaLarga
+            else -> "${puntosGastosMensuales.first().etiquetaCorta} - ${puntosGastosMensuales.last().etiquetaCorta}"
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -3430,7 +3495,7 @@ fun DiagramaCategoriasDialog(
                     .fillMaxSize()
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                // Cabecera del diálogo con botones y texto de periodo navegable
+                // Cabecera del diálogo adaptada a la vista activa (Circular por categoría o Barras por meses)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3441,78 +3506,88 @@ fun DiagramaCategoriasDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
+                        val esVistaBarras = vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = if (esVistaBarras) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                    else MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.PieChart,
+                                    imageVector = if (esVistaBarras) Icons.Default.BarChart else Icons.Default.PieChart,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (esVistaBarras) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Column {
                             Text(
-                                text = "Gastos por Categoría",
+                                text = if (esVistaBarras) "Gastos por Mes" else "Gastos por Categoría",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        if (canScrollPrev) {
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            if (esVistaBarras) {
+                                Text(
+                                    text = rangoGastosTexto,
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            if (canScrollPrev) {
+                                                coroutineScope.launch {
+                                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                                }
                                             }
-                                        }
-                                    },
-                                    enabled = canScrollPrev,
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronLeft,
-                                        contentDescription = "Mes anterior",
-                                        tint = if (canScrollPrev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                                ) {
-                                    Text(
-                                        text = currentPeriodoTexto,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (canScrollNext) {
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                        },
+                                        enabled = canScrollPrev,
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronLeft,
+                                            contentDescription = "Mes anterior",
+                                            tint = if (canScrollPrev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                    ) {
+                                        Text(
+                                            text = currentPeriodoTexto,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (canScrollNext) {
+                                                coroutineScope.launch {
+                                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                                }
                                             }
-                                        }
-                                    },
-                                    enabled = canScrollNext,
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = "Mes siguiente",
-                                        tint = if (canScrollNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                        },
+                                        enabled = canScrollNext,
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronRight,
+                                            contentDescription = "Mes siguiente",
+                                            tint = if (canScrollNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -3532,9 +3607,81 @@ fun DiagramaCategoriasDialog(
 
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(vertical = 10.dp)
+                    modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
                 )
 
+                // Selector entre diagrama circular por categoría y diagrama de barras temporal por meses
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = vistaActiva == VistaGraficoGastos.CATEGORIAS,
+                        onClick = { vistaActiva = VistaGraficoGastos.CATEGORIAS },
+                        label = {
+                            Text(
+                                text = "Por categoría",
+                                fontSize = 12.sp,
+                                fontWeight = if (vistaActiva == VistaGraficoGastos.CATEGORIAS) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.PieChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES,
+                        onClick = { vistaActiva = VistaGraficoGastos.BARRAS_MENSUALES },
+                        label = {
+                            Text(
+                                text = "Por meses",
+                                fontSize = 12.sp,
+                                fontWeight = if (vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.BarChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            selectedLabelColor = MaterialTheme.colorScheme.error,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES) {
+                    GraficoBarrasTemporalGastosContent(
+                        puntos = puntosGastosMensuales,
+                        mesInicialKey = currentMesKey,
+                        onVerCategoriasMes = { mesKeyElegido ->
+                            val idxPagina = periodos.indexOf(mesKeyElegido)
+                            vistaActiva = VistaGraficoGastos.CATEGORIAS
+                            if (idxPagina >= 0) {
+                                coroutineScope.launch {
+                                    pagerState.scrollToPage(idxPagina)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                } else {
                 // Indicador de puntos tipo carrusel/galería si hay múltiples periodos
                 if (periodos.size in 2..12) {
                     Row(
@@ -3816,6 +3963,7 @@ fun DiagramaCategoriasDialog(
                         }
                     }
                 }
+                }
 
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -3828,6 +3976,554 @@ fun DiagramaCategoriasDialog(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text("Cerrar", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Contenido del diagrama de barras temporal de gastos mensuales (con zoom horizontal por pinza,
+ * eje X adaptativo a años cuando se aleja el zoom, KPIs y desglose mensual).
+ */
+@Composable
+private fun GraficoBarrasTemporalGastosContent(
+    puntos: List<PuntoAhorroMensual>,
+    mesInicialKey: String,
+    onVerCategoriasMes: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val currencyCompactFormat = remember {
+        NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+            maximumFractionDigits = 0
+        }
+    }
+
+    if (puntos.isEmpty()) {
+        Box(
+            modifier = modifier.padding(vertical = 40.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.BarChart,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.outline
+                )
+                Text(
+                    text = "No hay gastos registrados para mostrar",
+                    color = MaterialTheme.colorScheme.outline,
+                    fontSize = 14.sp
+                )
+            }
+        }
+        return
+    }
+
+    val colorBarra = Color(0xFFEF4444)
+    val colorBarraOscuro = Color(0xFFB91C1C)
+    val gridLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
+    val indiceInicial = remember(puntos, mesInicialKey) {
+        val idx = puntos.indexOfFirst { it.mesKey == mesInicialKey }
+        if (idx >= 0) idx else (puntos.size - 1).coerceAtLeast(0)
+    }
+    var indiceSeleccionado by remember(puntos, indiceInicial) { mutableStateOf(indiceInicial) }
+    var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
+    var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
+
+    val totalGastos = puntos.lastOrNull()?.ahorroAcumulado ?: 0.0
+    val mediaMensual = totalGastos / puntos.size.coerceAtLeast(1)
+    val mesMayorGasto = remember(puntos) { puntos.maxByOrNull { it.ahorroMes } }
+    val maxValor = remember(puntos) {
+        (puntos.maxOfOrNull { it.ahorroMes } ?: 0.0).coerceAtLeast(1.0)
+    }
+
+    val chartScrollState = rememberScrollState()
+    LaunchedEffect(puntos.size) {
+        if (puntos.size > 5) {
+            chartScrollState.scrollTo(chartScrollState.maxValue)
+        }
+    }
+
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Resumen KPI (Total, Media / mes, Mayor gasto)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = colorBarra.copy(alpha = 0.08f),
+            border = BorderStroke(1.dp, colorBarra.copy(alpha = 0.25f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Total gastos",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = currencyCompactFormat.format(totalGastos),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorBarraOscuro
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(colorBarra.copy(alpha = 0.25f))
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Media / mes",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = currencyCompactFormat.format(mediaMensual),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(colorBarra.copy(alpha = 0.25f))
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Mayor gasto",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = mesMayorGasto?.let { currencyCompactFormat.format(it.ahorroMes) } ?: "-",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorBarra
+                    )
+                    if (mesMayorGasto != null) {
+                        Text(
+                            text = mesMayorGasto.etiquetaCorta,
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+            }
+        }
+
+        // Detalle del mes seleccionado en el gráfico de barras
+        val puntoActivo = puntos.getOrNull(indiceSeleccionado)
+        if (puntoActivo != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = puntoActivo.etiquetaLarga,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${puntoActivo.cantidadMovimientos} ${if (puntoActivo.cantidadMovimientos == 1) "gasto" else "gastos"}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = currencyFormat.format(puntoActivo.ahorroMes),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorBarraOscuro
+                        )
+                        Surface(
+                            onClick = { onVerCategoriasMes(puntoActivo.mesKey) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PieChart,
+                                    contentDescription = "Ver categorías de ${puntoActivo.etiquetaLarga}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gráfico de barras temporal con eje Y fijo, scroll horizontal y zoom por pinza
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, top = 8.dp, end = 10.dp, bottom = 10.dp)
+            ) {
+                if (puntos.size >= 2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, end = 2.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Pellizca para hacer zoom horizontal",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        if (abs(zoomHorizontal - 1f) > 0.03f) {
+                            Surface(
+                                onClick = { zoomHorizontal = 1f },
+                                shape = RoundedCornerShape(6.dp),
+                                color = colorBarra.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${(zoomHorizontal * 100).roundToInt()}% · Restablecer",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorBarraOscuro,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    // Eje Y fijo a la izquierda
+                    Column(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(180.dp)
+                            .padding(top = 18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = currencyCompactFormat.format(maxValor),
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = currencyCompactFormat.format(maxValor / 2.0),
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = currencyCompactFormat.format(0.0),
+                            fontSize = 9.5.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    // Área del gráfico de barras con zoom por pinza (2 dedos) y scroll horizontal (1 dedo)
+                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                        val viewportWidthDp = maxWidth.coerceAtLeast(1.dp)
+                        val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 52).dp)
+                        val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
+                        val maxZoom = 4.0f
+                        val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
+
+                        LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
+                            val target = pendingScrollTarget
+                            if (target != null) {
+                                chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
+                                pendingScrollTarget = null
+                            }
+                        }
+
+                        val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
+                        val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
+                        val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
+                        val mostrarValoresEncima = anchoPorMesDp >= 44f
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(minZoom, maxZoom, puntos.size) {
+                                    if (puntos.size < 2) return@pointerInput
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        do {
+                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                            val pressedChanges = event.changes.filter { it.pressed }
+                                            if (pressedChanges.size >= 2) {
+                                                val zoomChange = event.calculateZoom()
+                                                if (zoomChange != 1f && zoomChange.isFinite()) {
+                                                    val oldZoom = zoomHorizontal
+                                                    val newZoom = calcularZoomHorizontalAhorro(
+                                                        zoomActual = oldZoom,
+                                                        factorPinza = zoomChange,
+                                                        minZoom = minZoom,
+                                                        maxZoom = maxZoom
+                                                    )
+                                                    if (newZoom != oldZoom) {
+                                                        val centroid = event.calculateCentroid(useCurrent = false)
+                                                        val centroidX = if (centroid.isSpecified) centroid.x else size.width / 2f
+                                                        pendingScrollTarget = calcularScrollTrasZoomHorizontal(
+                                                            scrollActual = chartScrollState.value.toFloat(),
+                                                            centroideX = centroidX,
+                                                            zoomAnterior = oldZoom,
+                                                            zoomNuevo = newZoom
+                                                        )
+                                                        zoomHorizontal = newZoom
+                                                    }
+                                                }
+                                                pressedChanges.forEach { it.consume() }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(chartScrollState)
+                            ) {
+                                Column(modifier = Modifier.width(anchoGraficoDp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp)
+                                    ) {
+                                        // Líneas horizontales de referencia (100%, 50%, 0%)
+                                        Canvas(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(top = 18.dp)
+                                        ) {
+                                            listOf(0f, 0.5f, 1f).forEach { frac ->
+                                                val y = size.height * frac
+                                                drawLine(
+                                                    color = gridLineColor,
+                                                    start = Offset(0f, y),
+                                                    end = Offset(size.width, y),
+                                                    strokeWidth = 1.dp.toPx()
+                                                )
+                                            }
+                                        }
+
+                                        // Barras verticales por cada mes
+                                        Row(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalAlignment = Alignment.Bottom
+                                        ) {
+                                            puntos.forEachIndexed { idx, punto ->
+                                                val isSel = idx == indiceSeleccionado
+                                                val ratio = (punto.ahorroMes / maxValor).toFloat().coerceIn(0f, 1f)
+                                                val barHeightDp = (162f * ratio).dp.coerceAtLeast(if (punto.ahorroMes > 0.0) 4.dp else 1.dp)
+
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                        .clickable { indiceSeleccionado = idx },
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Bottom
+                                                ) {
+                                                    if (mostrarValoresEncima && punto.ahorroMes > 0.0) {
+                                                        Text(
+                                                            text = currencyCompactFormat.format(punto.ahorroMes),
+                                                            fontSize = 8.5.sp,
+                                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (isSel) colorBarraOscuro else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth(if (anchoPorMesDp < 18f) 0.78f else 0.62f)
+                                                            .widthIn(max = 36.dp)
+                                                            .height(barHeightDp)
+                                                            .clip(
+                                                                RoundedCornerShape(
+                                                                    topStart = if (anchoPorMesDp < 16f) 2.dp else 5.dp,
+                                                                    topEnd = if (anchoPorMesDp < 16f) 2.dp else 5.dp
+                                                                )
+                                                            )
+                                                            .background(
+                                                                brush = Brush.verticalGradient(
+                                                                    colors = if (isSel) {
+                                                                        listOf(colorBarraOscuro, colorBarra)
+                                                                    } else {
+                                                                        listOf(colorBarra.copy(alpha = 0.72f), colorBarra.copy(alpha = 0.38f))
+                                                                    }
+                                                                )
+                                                            )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Etiquetas del eje X: solo años cuando se quita mucho el zoom, meses al acercar
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    if (modoEscalaEjeX == ModoEscalaEjeX.SOLO_ANIOS) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            bloquesAnio.forEachIndexed { idxBloque, bloque ->
+                                                val contieneSeleccionado = indiceSeleccionado in bloque.indiceInicio until (bloque.indiceInicio + bloque.cantidadMeses)
+                                                if (idxBloque > 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(1.dp)
+                                                            .height(12.dp)
+                                                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                                    )
+                                                }
+                                                val anchoBloqueDp = bloque.cantidadMeses * anchoPorMesDp
+                                                val textoAnio = if (anchoBloqueDp < 28f && bloque.anio.length == 4) {
+                                                    "'${bloque.anio.takeLast(2)}"
+                                                } else {
+                                                    bloque.anio
+                                                }
+                                                Text(
+                                                    text = textoAnio,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (contieneSeleccionado) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (contieneSeleccionado) colorBarraOscuro else MaterialTheme.colorScheme.outline,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Clip,
+                                                    modifier = Modifier
+                                                        .weight(bloque.cantidadMeses.toFloat())
+                                                        .clickable {
+                                                            indiceSeleccionado = bloque.indiceInicio + bloque.cantidadMeses - 1
+                                                        }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            puntos.forEachIndexed { idx, punto ->
+                                                val isSel = idx == indiceSeleccionado
+                                                val etiquetaEjeX = when (modoEscalaEjeX) {
+                                                    ModoEscalaEjeX.MESES_CORTOS -> punto.etiquetaCorta.substringBefore(" ")
+                                                    else -> punto.etiquetaCorta
+                                                }
+                                                Text(
+                                                    text = etiquetaEjeX,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSel) colorBarraOscuro else MaterialTheme.colorScheme.outline,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { indiceSeleccionado = idx }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Desglose mensual (del más reciente al más antiguo)
+        Text(
+            text = "Desglose por mes",
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        puntos.indices.reversed().forEach { idx ->
+            val punto = puntos[idx]
+            val isSel = idx == indiceSeleccionado
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { indiceSeleccionado = idx },
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSel) colorBarra.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (isSel) 1.5.dp else 1.dp,
+                    color = if (isSel) colorBarra else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = punto.etiquetaLarga,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${punto.cantidadMovimientos} ${if (punto.cantidadMovimientos == 1) "gasto" else "gastos"}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    Text(
+                        text = if (punto.ahorroMes > 0.0) "-${currencyFormat.format(punto.ahorroMes)}" else currencyFormat.format(0.0),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (punto.ahorroMes > 0.0) colorBarraOscuro else MaterialTheme.colorScheme.outline
+                    )
                 }
             }
         }

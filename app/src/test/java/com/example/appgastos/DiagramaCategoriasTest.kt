@@ -3,7 +3,9 @@ package com.example.appgastos
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.screens.agruparGastosPorCategoria
+import com.example.appgastos.ui.screens.calcularEvolucionGastosMensual
 import com.example.appgastos.ui.screens.calcularSumaGastos
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -165,5 +167,43 @@ class DiagramaCategoriasTest {
         val todos = listOf(gasto, bizum1)
         val sumaNoEnlazados = Gasto.calcularSumaBizumsNoEnlazados(todos, todos)
         assertEquals(0.0, sumaNoEnlazados, 0.001)
+    }
+
+    private fun fechaMes(year: Int, month: Int, day: Int = 15): Long {
+        val cal = Calendar.getInstance()
+        cal.set(year, month - 1, day, 12, 0, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    @Test
+    fun testCalcularEvolucionGastosMensualVacio() {
+        val resultado = calcularEvolucionGastosMensual(emptyList())
+        assertTrue(resultado.isEmpty())
+    }
+
+    @Test
+    fun testCalcularEvolucionGastosMensualExcluyeIngresosYAhorroYRellenaMesesIntermedios() {
+        val gEne = Gasto(id = 1L, concepto = "Supermercado", monto = 120.0, categoria = "Alimentación", fecha = fechaMes(2026, 1), tipo = TipoTransaccion.GASTO)
+        val ahorroEne = Gasto(id = 2L, concepto = "Hucha", monto = 300.0, categoria = "Ahorro", fecha = fechaMes(2026, 1), tipo = TipoTransaccion.GASTO)
+        val nominaFeb = Gasto(id = 3L, concepto = "Nómina", monto = 2000.0, categoria = "Nómina", fecha = fechaMes(2026, 2), tipo = TipoTransaccion.INGRESO)
+        val bizumMar = Gasto(id = 4L, concepto = "Bizum cena", monto = 30.0, categoria = "Bizum", fecha = fechaMes(2026, 3, 16), tipo = TipoTransaccion.INGRESO)
+        val gMar = Gasto(id = 5L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", fecha = fechaMes(2026, 3, 15), tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(4L))
+
+        val resultado = calcularEvolucionGastosMensual(listOf(gEne, ahorroEne, nominaFeb, bizumMar, gMar))
+
+        assertEquals(3, resultado.size)
+        assertEquals("2026-01", resultado[0].mesKey)
+        assertEquals(120.0, resultado[0].ahorroMes, 0.001)
+        assertEquals(1, resultado[0].cantidadMovimientos)
+
+        assertEquals("2026-02", resultado[1].mesKey)
+        assertEquals(0.0, resultado[1].ahorroMes, 0.001)
+        assertEquals(0, resultado[1].cantidadMovimientos)
+
+        assertEquals("2026-03", resultado[2].mesKey)
+        assertEquals(50.0, resultado[2].ahorroMes, 0.001) // 80€ - 30€ bizum enlazado
+        assertEquals(1, resultado[2].cantidadMovimientos)
+        assertEquals(170.0, resultado[2].ahorroAcumulado, 0.001)
     }
 }

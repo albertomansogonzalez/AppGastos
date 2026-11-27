@@ -237,4 +237,48 @@ class DiagramaCategoriasTest {
         // Solo visibles los dos primeros meses en 0€ -> usa el máximo global (600€) en vez de colapsar a 1€
         assertEquals(600.0, calcularTopeEjeYVisible(valores, scrollPx = 0f, viewportWidthPx = 200f, totalWidthPx = 400f), 0.001)
     }
+
+    @Test
+    fun testCalcularEvolucionGastosMensualConFiltroDeCategoriaYBusqueda() {
+        val bizumCena = Gasto(id = 10L, concepto = "Bizum cena", monto = 25.0, categoria = "Bizum", fecha = fechaMes(2026, 3, 16), tipo = TipoTransaccion.INGRESO)
+        val otroBizumNoEnlazado = Gasto(id = 11L, concepto = "Bizum viaje", monto = 40.0, categoria = "Bizum", fecha = fechaMes(2026, 1, 16), tipo = TipoTransaccion.INGRESO)
+        val movimientos = listOf(
+            // Enero: Mercadona 60€ (Alimentación) + Repsol 50€ (Gasolina) + otro bizum no enlazado (no debe restarse al filtrar)
+            Gasto(id = 1L, concepto = "Mercadona", monto = 60.0, categoria = "Alimentación", fecha = fechaMes(2026, 1, 10), tipo = TipoTransaccion.GASTO),
+            Gasto(id = 2L, concepto = "Repsol", monto = 50.0, categoria = "Gasolina", fecha = fechaMes(2026, 1, 12), tipo = TipoTransaccion.GASTO),
+            otroBizumNoEnlazado,
+            // Febrero: Carrefour 45€ (Alimentación)
+            Gasto(id = 3L, concepto = "Carrefour", monto = 45.0, categoria = "Alimentación", fecha = fechaMes(2026, 2, 10), tipo = TipoTransaccion.GASTO),
+            // Marzo: Mercadona 80€ + Cena 70€ con bizum enlazado de 25€ (= 45€ neto)
+            Gasto(id = 4L, concepto = "Mercadona", monto = 80.0, categoria = "Alimentación", fecha = fechaMes(2026, 3, 5), tipo = TipoTransaccion.GASTO),
+            Gasto(id = 5L, concepto = "Cena amigos", monto = 70.0, categoria = "Restaurante", fecha = fechaMes(2026, 3, 15), tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(10L)),
+            bizumCena
+        )
+
+        // 1. Solo filtro de categoría "Alimentación"
+        val porCat = calcularEvolucionGastosMensual(movimientos, categoriaFiltro = "Alimentación")
+        assertEquals(3, porCat.size)
+        assertEquals(60.0, porCat[0].ahorroMes, 0.001)
+        assertEquals(45.0, porCat[1].ahorroMes, 0.001)
+        assertEquals(80.0, porCat[2].ahorroMes, 0.001)
+
+        // 2. Solo búsqueda por texto "mercadona" -> Ene (60€), Feb (0€ relleno intermedio), Mar (80€)
+        val porTexto = calcularEvolucionGastosMensual(movimientos, textoBusqueda = "mercadona")
+        assertEquals(3, porTexto.size)
+        assertEquals("2026-01", porTexto[0].mesKey)
+        assertEquals(60.0, porTexto[0].ahorroMes, 0.001)
+        assertEquals("2026-02", porTexto[1].mesKey)
+        assertEquals(0.0, porTexto[1].ahorroMes, 0.001)
+        assertEquals("2026-03", porTexto[2].mesKey)
+        assertEquals(80.0, porTexto[2].ahorroMes, 0.001)
+
+        // 3. Filtro de categoría "Restaurante" con bizum enlazado descontado (70 - 25 = 45€)
+        val restaurante = calcularEvolucionGastosMensual(movimientos, categoriaFiltro = "Restaurante")
+        assertEquals(1, restaurante.size)
+        assertEquals("2026-03", restaurante[0].mesKey)
+        assertEquals(45.0, restaurante[0].ahorroMes, 0.001)
+
+        // 4. Búsqueda sin coincidencias devuelve lista vacía
+        assertTrue(calcularEvolucionGastosMensual(movimientos, textoBusqueda = "inexistente").isEmpty())
+    }
 }

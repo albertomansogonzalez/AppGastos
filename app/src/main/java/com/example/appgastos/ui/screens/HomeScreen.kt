@@ -211,11 +211,63 @@ fun calcularEvolucionNominasMensual(todosLosMovimientos: List<Gasto>): List<Punt
     calcularEvolucionMensualFiltrada(todosLosMovimientos) { it.esNomina }
 
 /**
- * Calcula la evolución temporal mensual del "Gasto Neto" usando el mismo cálculo que el Resumen
- * principal: (Gastos Totales - Ahorro apartado) - Otros ingresos (no nóminas).
+ * Calcula la evolución temporal mensual de gastos:
+ * - Sin filtros activos: usa el cálculo de "Gasto Neto" del Resumen principal:
+ *   (Gastos Totales - Ahorro apartado) - Otros ingresos (no nóminas).
+ * - Con filtro de categoría o búsqueda por texto activos: suma únicamente los gastos
+ *   que coinciden con esos filtros en cada mes (descontando los Bizums enlazados a ellos).
  */
-fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> {
+fun calcularEvolucionGastosMensual(
+    todosLosMovimientos: List<Gasto>,
+    categoriaFiltro: String? = null,
+    textoBusqueda: String = ""
+): List<PuntoAhorroMensual> {
+    val hayFiltros = !categoriaFiltro.isNullOrBlank() || textoBusqueda.isNotBlank()
     val movimientosPorMes = todosLosMovimientos.groupBy { it.mesKey }
+
+    if (hayFiltros) {
+        val gastosFiltradosPorMes = movimientosPorMes.mapValues { (_, movs) ->
+            val gastosMes = Gasto.filtrarGastosSinIngresoAContinuacion(movs)
+            val porCategoria = filtrarPorCategoria(gastosMes, categoriaFiltro)
+            filtrarPorTexto(porCategoria, textoBusqueda)
+        }.filterValues { it.isNotEmpty() }
+        if (gastosFiltradosPorMes.isEmpty()) return emptyList()
+
+        val limites = FiltroMesAnioHelper.obtenerLimites(gastosFiltradosPorMes.keys.toList()) ?: return emptyList()
+        val (minYear, minMonth) = limites.first
+        val (maxYear, maxMonth) = limites.second
+
+        val resultado = mutableListOf<PuntoAhorroMensual>()
+        var acumulado = 0.0
+        var y = minYear
+        var m = minMonth
+        while (y < maxYear || (y == maxYear && m <= maxMonth)) {
+            val mesKey = FiltroMesAnioHelper.formatoMesKey(y, m)
+            val gastosMes = gastosFiltradosPorMes[mesKey].orEmpty()
+            val sumaMes = gastosMes.sumOf { maxOf(0.0, Gasto.calcularGastoNetoConBizums(it, todosLosMovimientos)) }
+            acumulado += sumaMes
+            val nombreMes = FiltroMesAnioHelper.nombreMes(m)
+            val abrev = nombreMes.take(3)
+            val anioCorto = (y % 100).toString().padStart(2, '0')
+            resultado.add(
+                PuntoAhorroMensual(
+                    mesKey = mesKey,
+                    etiquetaCorta = "$abrev $anioCorto",
+                    etiquetaLarga = "$nombreMes $y",
+                    ahorroMes = sumaMes,
+                    ahorroAcumulado = acumulado,
+                    cantidadMovimientos = gastosMes.size
+                )
+            )
+            m++
+            if (m > 12) {
+                m = 1
+                y++
+            }
+        }
+        return resultado
+    }
+
     val mesesConActividadGasto = movimientosPorMes.filterValues { movs ->
         movs.any { (!it.esIngreso && !it.esAhorro) || (it.esIngreso && !it.esNomina) }
     }
@@ -532,6 +584,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showSeleccionarMesDialog by remember { mutableStateOf(false) }
     var showDiagramaCategoriasDialog by remember { mutableStateOf(false) }
     var showGraficoGastosMensualesDialog by remember { mutableStateOf(false) }
+    var graficoGastosMensualesFiltrado by remember { mutableStateOf(false) }
     var showGraficoAhorroDialog by remember { mutableStateOf(false) }
     var showGraficoNominasDialog by remember { mutableStateOf(false) }
     var showSumaGastosDialog by remember { mutableStateOf(false) }
@@ -903,7 +956,10 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     onFechaClick = { showSeleccionarMesDialog = true },
                     onAhorroClick = { showGraficoAhorroDialog = true },
                     onNominasClick = { showGraficoNominasDialog = true },
-                    onGastoNetoClick = { showGraficoGastosMensualesDialog = true }
+                    onGastoNetoClick = {
+                        graficoGastosMensualesFiltrado = false
+                        showGraficoGastosMensualesDialog = true
+                    }
                 )
             }
 
@@ -1167,10 +1223,15 @@ fun HomeScreen(viewModel: GastosViewModel) {
 
                                 if (filtroTipo == "GASTOS" && tieneGastos) {
                                     // Botón circular para abrir el diagrama de barras temporal de "Gastos por Mes"
+                                    val hayFiltroOBusquedaGastos = filtroCategoria != null || textoBusqueda.isNotBlank()
                                     Surface(
-                                        onClick = { showGraficoGastosMensualesDialog = true },
+                                        onClick = {
+                                            graficoGastosMensualesFiltrado = hayFiltroOBusquedaGastos
+                                            showGraficoGastosMensualesDialog = true
+                                        },
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                        border = if (hayFiltroOBusquedaGastos) BorderStroke(1.2.dp, MaterialTheme.colorScheme.error) else null,
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -1694,6 +1755,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
         GraficoBarrasGastosMensualesDialog(
             todosLosMovimientos = gastos,
             mesInicialKey = mesSeleccionado,
+            categoriaFiltro = if (graficoGastosMensualesFiltrado) filtroCategoria else null,
+            textoBusqueda = if (graficoGastosMensualesFiltrado) textoBusqueda.trim() else "",
             onVerCategoriasMes = { mesKeyElegido ->
                 mesSeleccionado = mesKeyElegido
                 showGraficoGastosMensualesDialog = false
@@ -3987,11 +4050,18 @@ fun DiagramaCategoriasDialog(
 fun GraficoBarrasGastosMensualesDialog(
     todosLosMovimientos: List<Gasto>,
     mesInicialKey: String = "TODOS",
+    categoriaFiltro: String? = null,
+    textoBusqueda: String = "",
     onVerCategoriasMes: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val puntos = remember(todosLosMovimientos) {
-        calcularEvolucionGastosMensual(todosLosMovimientos)
+    val hayFiltros = !categoriaFiltro.isNullOrBlank() || textoBusqueda.isNotBlank()
+    val puntos = remember(todosLosMovimientos, categoriaFiltro, textoBusqueda) {
+        calcularEvolucionGastosMensual(
+            todosLosMovimientos = todosLosMovimientos,
+            categoriaFiltro = categoriaFiltro,
+            textoBusqueda = textoBusqueda
+        )
     }
     val rangoTexto = remember(puntos) {
         when {
@@ -4051,7 +4121,7 @@ fun GraficoBarrasGastosMensualesDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Gasto neto · $rangoTexto",
+                                text = if (hayFiltros) "Gastos filtrados · $rangoTexto" else "Gasto neto · $rangoTexto",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -4075,9 +4145,53 @@ fun GraficoBarrasGastosMensualesDialog(
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
+                if (hayFiltros) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!categoriaFiltro.isNullOrBlank()) {
+                            val colorCat = colorCategoria(categoriaFiltro, esIngreso = false)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colorCat.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colorCat.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "Categoría: $categoriaFiltro",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorCat,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (textoBusqueda.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = "Búsqueda: \"$textoBusqueda\"",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 GraficoBarrasTemporalGastosContent(
                     puntos = puntos,
                     mesInicialKey = mesInicialKey,
+                    mensajeVacio = if (hayFiltros) "No hay gastos que coincidan con el filtro" else "No hay gastos registrados para mostrar",
                     onVerCategoriasMes = onVerCategoriasMes,
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -4109,6 +4223,7 @@ fun GraficoBarrasGastosMensualesDialog(
 private fun GraficoBarrasTemporalGastosContent(
     puntos: List<PuntoAhorroMensual>,
     mesInicialKey: String,
+    mensajeVacio: String = "No hay gastos registrados para mostrar",
     onVerCategoriasMes: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -4135,7 +4250,7 @@ private fun GraficoBarrasTemporalGastosContent(
                     tint = MaterialTheme.colorScheme.outline
                 )
                 Text(
-                    text = "No hay gastos registrados para mostrar",
+                    text = mensajeVacio,
                     color = MaterialTheme.colorScheme.outline,
                     fontSize = 14.sp
                 )

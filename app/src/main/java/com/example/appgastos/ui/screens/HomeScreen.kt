@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
@@ -831,6 +832,25 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // Botón pequeño con símbolo de sumatorio (Σ) a la izquierda de la lupa en Gastos
+                                if (filtroTipo == "GASTOS" && gastosDelMes.isNotEmpty()) {
+                                    Surface(
+                                        onClick = { showSumaGastosDialog = true },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Functions,
+                                                contentDescription = "Sumatorio de gastos mostrados",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // Botón pequeño de lupa para buscar por texto
                                 if (gastosDelMes.isNotEmpty()) {
                                     val busquedaActiva = mostrarBuscador || textoBusqueda.isNotBlank()
@@ -1545,13 +1565,15 @@ fun HomeScreen(viewModel: GastosViewModel) {
         )
     }
 
-    // Diálogo emergente con la suma de los gastos al hacer clic de nuevo en el filtro "Gastos"
+    // Diálogo emergente con la suma de los gastos mostrados (tras aplicar filtros y búsqueda)
     if (showSumaGastosDialog) {
         SumaGastosDialog(
-            gastos = gastosFiltradosPorTipo,
+            gastos = gastosFiltrados,
             todosLosMovimientos = gastos,
             movimientosDelPeriodo = gastosDelMes,
             periodoTexto = textoPeriodoFecha,
+            categoriaFiltro = filtroCategoria,
+            textoBusqueda = textoBusqueda.trim(),
             onDismiss = { showSumaGastosDialog = false }
         )
     }
@@ -3013,14 +3035,18 @@ fun SumaGastosDialog(
     todosLosMovimientos: List<Gasto>,
     movimientosDelPeriodo: List<Gasto> = todosLosMovimientos,
     periodoTexto: String,
+    categoriaFiltro: String? = null,
+    textoBusqueda: String = "",
     onDismiss: () -> Unit
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     val resumen = remember(gastos, todosLosMovimientos) {
         calcularSumaGastos(gastos, todosLosMovimientos)
     }
-    val sumaBizumsNoEnlazados = remember(movimientosDelPeriodo, todosLosMovimientos) {
-        Gasto.calcularSumaBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos)
+    val hayFiltrosAdicionales = categoriaFiltro != null || textoBusqueda.isNotBlank()
+    val sumaBizumsNoEnlazados = remember(movimientosDelPeriodo, todosLosMovimientos, hayFiltrosAdicionales) {
+        if (hayFiltrosAdicionales) 0.0
+        else Gasto.calcularSumaBizumsNoEnlazados(movimientosDelPeriodo, todosLosMovimientos)
     }
 
     AlertDialog(
@@ -3033,7 +3059,7 @@ fun SumaGastosDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.TrendingDown,
+                    imageVector = Icons.Default.Functions,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(24.dp)
@@ -3055,18 +3081,62 @@ fun SumaGastosDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Etiqueta del periodo seleccionado
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                // Etiqueta del periodo seleccionado y filtros activos (categoría / búsqueda)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = periodoTexto,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ) {
+                        Text(
+                            text = periodoTexto,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (hayFiltrosAdicionales) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (categoriaFiltro != null) {
+                                val colorCat = colorCategoria(categoriaFiltro, esIngreso = false)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colorCat.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, colorCat.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "Categoría: $categoriaFiltro",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorCat,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (textoBusqueda.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                ) {
+                                    Text(
+                                        text = "Búsqueda: \"$textoBusqueda\"",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Recuadro con el total

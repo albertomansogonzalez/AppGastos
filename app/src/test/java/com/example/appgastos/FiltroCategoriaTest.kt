@@ -2,6 +2,7 @@ package com.example.appgastos
 
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.TipoTransaccion
+import com.example.appgastos.ui.screens.calcularSumaGastos
 import com.example.appgastos.ui.screens.filtrarPorCategoria
 import com.example.appgastos.ui.screens.filtrarPorTexto
 import com.example.appgastos.ui.screens.obtenerCategoriasParaFiltro
@@ -137,5 +138,58 @@ class FiltroCategoriaTest {
 
         // Sin coincidencias
         assertTrue(filtrarPorTexto(lista, "vuelo inexistente").isEmpty())
+    }
+
+    @Test
+    fun testSumaDeGastosTrasAplicarFiltroCategoriaYBusqueda() {
+        val cenaBizum = Gasto(
+            id = 10,
+            concepto = "Cena restaurante",
+            monto = 50.0,
+            categoria = "Restaurante",
+            fecha = 5000L,
+            tipo = TipoTransaccion.GASTO,
+            bizumsEnlazados = listOf(11L)
+        )
+        val bizumCena = Gasto(
+            id = 11,
+            concepto = "Bizum cena",
+            monto = 20.0,
+            categoria = "Bizum",
+            fecha = 5100L,
+            tipo = TipoTransaccion.INGRESO
+        )
+        val comidaRestaurante = Gasto(
+            id = 12,
+            concepto = "Comida restaurante menú",
+            monto = 15.0,
+            categoria = "Restaurante",
+            fecha = 5200L,
+            tipo = TipoTransaccion.GASTO
+        )
+        val todos = todosLosMovimientos + listOf(cenaBizum, bizumCena, comidaRestaurante)
+        val soloGastos = todos.filter { !it.esIngreso }
+
+        // Solo categoría Restaurante -> cena (50€ bruto - 20€ bizum = 30€ neto) + comida (15€) = 65€ bruto, 45€ neto
+        val porCategoria = filtrarPorCategoria(soloGastos, "Restaurante")
+        val sumaCategoria = calcularSumaGastos(porCategoria, todos)
+        assertEquals(2, sumaCategoria.cantidad)
+        assertEquals(65.0, sumaCategoria.totalGastos, 0.001)
+        assertEquals(20.0, sumaCategoria.totalDescuentoBizums, 0.001)
+        assertEquals(45.0, sumaCategoria.totalNeto, 0.001)
+
+        // Categoría Restaurante + búsqueda "cena" -> solo cenaBizum (50€ bruto, 30€ neto)
+        val porCategoriaYTexto = filtrarPorTexto(porCategoria, "cena")
+        val sumaFiltrada = calcularSumaGastos(porCategoriaYTexto, todos)
+        assertEquals(1, sumaFiltrada.cantidad)
+        assertEquals(50.0, sumaFiltrada.totalGastos, 0.001)
+        assertEquals(30.0, sumaFiltrada.totalNeto, 0.001)
+
+        // Búsqueda sin resultados -> 0€ y 0 movimientos
+        val vacio = filtrarPorTexto(porCategoria, "inexistente")
+        val sumaVacia = calcularSumaGastos(vacio, todos)
+        assertEquals(0, sumaVacia.cantidad)
+        assertEquals(0.0, sumaVacia.totalGastos, 0.001)
+        assertEquals(0.0, sumaVacia.totalNeto, 0.001)
     }
 }

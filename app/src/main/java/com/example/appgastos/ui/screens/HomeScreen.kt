@@ -832,20 +832,34 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Botón pequeño con símbolo de sumatorio (Σ) a la izquierda de la lupa en Gastos
-                                if (filtroTipo == "GASTOS" && gastosDelMes.isNotEmpty()) {
+                                // Pastilla con el valor de la suma de gastos mostrados (solo si hay búsqueda o filtro activo)
+                                if (filtroTipo == "GASTOS" && gastosDelMes.isNotEmpty() && (filtroCategoria != null || textoBusqueda.isNotBlank())) {
+                                    val currencyFormatSuma = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+                                    val resumenSumaVisible = remember(gastosFiltrados, gastos) {
+                                        calcularSumaGastos(gastosFiltrados, gastos)
+                                    }
+                                    val valorSumaVisible = if (resumenSumaVisible.totalDescuentoBizums > 0.0) {
+                                        resumenSumaVisible.totalNeto
+                                    } else {
+                                        resumenSumaVisible.totalGastos
+                                    }
                                     Surface(
                                         onClick = { showSumaGastosDialog = true },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(16.dp),
                                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(32.dp)
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                        modifier = Modifier.height(32.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Functions,
-                                                contentDescription = "Sumatorio de gastos mostrados",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 9.dp)
+                                        ) {
+                                            Text(
+                                                text = currencyFormatSuma.format(valorSumaVisible),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 1
                                             )
                                         }
                                     }

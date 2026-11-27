@@ -254,11 +254,6 @@ fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<Punto
     return resultado
 }
 
-enum class VistaGraficoGastos {
-    CATEGORIAS,
-    BARRAS_MENSUALES
-}
-
 private fun calcularEvolucionMensualFiltrada(
     todosLosMovimientos: List<Gasto>,
     predicado: (Gasto) -> Boolean
@@ -488,6 +483,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
     var showConfigCategoriasDialog by remember { mutableStateOf(false) }
     var showSeleccionarMesDialog by remember { mutableStateOf(false) }
     var showDiagramaCategoriasDialog by remember { mutableStateOf(false) }
+    var showGraficoGastosMensualesDialog by remember { mutableStateOf(false) }
     var showGraficoAhorroDialog by remember { mutableStateOf(false) }
     var showGraficoNominasDialog by remember { mutableStateOf(false) }
     var showSumaGastosDialog by remember { mutableStateOf(false) }
@@ -1119,6 +1115,23 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 }
 
                                 if (filtroTipo == "GASTOS" && tieneGastos) {
+                                    // Botón circular para abrir el diagrama de barras temporal de "Gastos por Mes"
+                                    Surface(
+                                        onClick = { showGraficoGastosMensualesDialog = true },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.BarChart,
+                                                contentDescription = "Gastos por mes",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
                                     FilledTonalButton(
                                         onClick = { showDiagramaCategoriasDialog = true },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -1622,6 +1635,20 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 showDiagramaCategoriasDialog = false
             },
             onDismiss = { showDiagramaCategoriasDialog = false }
+        )
+    }
+
+    // Diálogo independiente para el diagrama de barras temporal de "Gastos por Mes"
+    if (showGraficoGastosMensualesDialog) {
+        GraficoBarrasGastosMensualesDialog(
+            todosLosMovimientos = gastos,
+            mesInicialKey = mesSeleccionado,
+            onVerCategoriasMes = { mesKeyElegido ->
+                mesSeleccionado = mesKeyElegido
+                showGraficoGastosMensualesDialog = false
+                showDiagramaCategoriasDialog = true
+            },
+            onDismiss = { showGraficoGastosMensualesDialog = false }
         )
     }
 
@@ -3466,18 +3493,6 @@ fun DiagramaCategoriasDialog(
     val canScrollPrev = pagerState.currentPage > 0
     val canScrollNext = pagerState.currentPage < periodos.size - 1
 
-    var vistaActiva by remember { mutableStateOf(VistaGraficoGastos.CATEGORIAS) }
-    val puntosGastosMensuales = remember(todosLosMovimientos) {
-        calcularEvolucionGastosMensual(todosLosMovimientos)
-    }
-    val rangoGastosTexto = remember(puntosGastosMensuales) {
-        when {
-            puntosGastosMensuales.isEmpty() -> "Sin datos"
-            puntosGastosMensuales.size == 1 -> puntosGastosMensuales.first().etiquetaLarga
-            else -> "${puntosGastosMensuales.first().etiquetaCorta} - ${puntosGastosMensuales.last().etiquetaCorta}"
-        }
-    }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -3495,7 +3510,7 @@ fun DiagramaCategoriasDialog(
                     .fillMaxSize()
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                // Cabecera del diálogo adaptada a la vista activa (Circular por categoría o Barras por meses)
+                // Cabecera del diálogo con botones y texto de periodo navegable
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3506,88 +3521,78 @@ fun DiagramaCategoriasDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        val esVistaBarras = vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES
                         Surface(
                             shape = CircleShape,
-                            color = if (esVistaBarras) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-                                    else MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (esVistaBarras) Icons.Default.BarChart else Icons.Default.PieChart,
+                                    imageVector = Icons.Default.PieChart,
                                     contentDescription = null,
-                                    tint = if (esVistaBarras) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Column {
                             Text(
-                                text = if (esVistaBarras) "Gastos por Mes" else "Gastos por Categoría",
+                                text = "Gastos por Categoría",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            if (esVistaBarras) {
-                                Text(
-                                    text = rangoGastosTexto,
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (canScrollPrev) {
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                            }
+                                        }
+                                    },
+                                    enabled = canScrollPrev,
+                                    modifier = Modifier.size(22.dp)
                                 ) {
-                                    IconButton(
-                                        onClick = {
-                                            if (canScrollPrev) {
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
-                                                }
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = "Mes anterior",
+                                        tint = if (canScrollPrev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                ) {
+                                    Text(
+                                        text = currentPeriodoTexto,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (canScrollNext) {
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                             }
-                                        },
-                                        enabled = canScrollPrev,
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronLeft,
-                                            contentDescription = "Mes anterior",
-                                            tint = if (canScrollPrev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                                    ) {
-                                        Text(
-                                            text = currentPeriodoTexto,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            if (canScrollNext) {
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                                                }
-                                            }
-                                        },
-                                        enabled = canScrollNext,
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronRight,
-                                            contentDescription = "Mes siguiente",
-                                            tint = if (canScrollNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                        }
+                                    },
+                                    enabled = canScrollNext,
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = "Mes siguiente",
+                                        tint = if (canScrollNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
@@ -3607,81 +3612,9 @@ fun DiagramaCategoriasDialog(
 
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(vertical = 10.dp)
                 )
 
-                // Selector entre diagrama circular por categoría y diagrama de barras temporal por meses
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = vistaActiva == VistaGraficoGastos.CATEGORIAS,
-                        onClick = { vistaActiva = VistaGraficoGastos.CATEGORIAS },
-                        label = {
-                            Text(
-                                text = "Por categoría",
-                                fontSize = 12.sp,
-                                fontWeight = if (vistaActiva == VistaGraficoGastos.CATEGORIAS) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.PieChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES,
-                        onClick = { vistaActiva = VistaGraficoGastos.BARRAS_MENSUALES },
-                        label = {
-                            Text(
-                                text = "Por meses",
-                                fontSize = 12.sp,
-                                fontWeight = if (vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.BarChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                            selectedLabelColor = MaterialTheme.colorScheme.error,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (vistaActiva == VistaGraficoGastos.BARRAS_MENSUALES) {
-                    GraficoBarrasTemporalGastosContent(
-                        puntos = puntosGastosMensuales,
-                        mesInicialKey = currentMesKey,
-                        onVerCategoriasMes = { mesKeyElegido ->
-                            val idxPagina = periodos.indexOf(mesKeyElegido)
-                            vistaActiva = VistaGraficoGastos.CATEGORIAS
-                            if (idxPagina >= 0) {
-                                coroutineScope.launch {
-                                    pagerState.scrollToPage(idxPagina)
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    )
-                } else {
                 // Indicador de puntos tipo carrusel/galería si hay múltiples periodos
                 if (periodos.size in 2..12) {
                     Row(
@@ -3963,7 +3896,126 @@ fun DiagramaCategoriasDialog(
                         }
                     }
                 }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Cerrar", fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Diálogo independiente que muestra el diagrama de barras temporal de "Gastos por Mes".
+ */
+@Composable
+fun GraficoBarrasGastosMensualesDialog(
+    todosLosMovimientos: List<Gasto>,
+    mesInicialKey: String = "TODOS",
+    onVerCategoriasMes: (String) -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val puntos = remember(todosLosMovimientos) {
+        calcularEvolucionGastosMensual(todosLosMovimientos)
+    }
+    val rangoTexto = remember(puntos) {
+        when {
+            puntos.isEmpty() -> "Sin datos"
+            puntos.size == 1 -> puntos.first().etiquetaLarga
+            else -> "${puntos.first().etiquetaCorta} - ${puntos.last().etiquetaCorta}"
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.85f),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.BarChart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "Gastos por Mes",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = rangoTexto,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cerrar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                GraficoBarrasTemporalGastosContent(
+                    puntos = puntos,
+                    mesInicialKey = mesInicialKey,
+                    onVerCategoriasMes = onVerCategoriasMes,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
 
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

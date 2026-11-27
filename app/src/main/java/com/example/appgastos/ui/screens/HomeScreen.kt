@@ -901,7 +901,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     onAnterior = onAnterior,
                     onSiguiente = onSiguiente,
                     onFechaClick = { showSeleccionarMesDialog = true },
-                    onAhorroClick = { showGraficoAhorroDialog = true }
+                    onAhorroClick = { showGraficoAhorroDialog = true },
+                    onNominasClick = { showGraficoNominasDialog = true }
                 )
             }
 
@@ -1749,7 +1750,8 @@ fun ResumenFinancieroCard(
     onAnterior: () -> Unit = {},
     onSiguiente: () -> Unit = {},
     onFechaClick: () -> Unit = {},
-    onAhorroClick: (() -> Unit)? = null
+    onAhorroClick: (() -> Unit)? = null,
+    onNominasClick: (() -> Unit)? = null
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     var showCalculoGastoNeto by remember { mutableStateOf(false) }
@@ -1919,7 +1921,8 @@ fun ResumenFinancieroCard(
                     colorIcono = Color(0xFF047857),
                     fondoIcono = Color(0xFF10B981).copy(alpha = 0.2f),
                     colorValor = Color(0xFF047857),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = onNominasClick
                 )
 
                 MetricaResumenItem(

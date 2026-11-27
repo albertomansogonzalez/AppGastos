@@ -816,7 +816,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Historial de Movimientos",
+                            text = "Movimientos",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

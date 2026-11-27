@@ -184,18 +184,23 @@ class DiagramaCategoriasTest {
     }
 
     @Test
-    fun testCalcularEvolucionGastosMensualExcluyeIngresosYAhorroYRellenaMesesIntermedios() {
+    fun testCalcularEvolucionGastosMensualUsaCalculoDeGastoNetoYRellenaMesesIntermedios() {
+        // Enero: 120€ gasto + 300€ ahorro (no suma al gasto neto) + 20€ devolución no nómina -> Gasto neto = 100€
         val gEne = Gasto(id = 1L, concepto = "Supermercado", monto = 120.0, categoria = "Alimentación", fecha = fechaMes(2026, 1), tipo = TipoTransaccion.GASTO)
         val ahorroEne = Gasto(id = 2L, concepto = "Hucha", monto = 300.0, categoria = "Ahorro", fecha = fechaMes(2026, 1), tipo = TipoTransaccion.GASTO)
+        val devEne = Gasto(id = 6L, concepto = "Devolución tienda", monto = 20.0, categoria = "Devolución", fecha = fechaMes(2026, 1, 18), tipo = TipoTransaccion.INGRESO)
+        // Febrero: solo nómina (no se resta ni genera gasto neto) -> Gasto neto = 0€
         val nominaFeb = Gasto(id = 3L, concepto = "Nómina", monto = 2000.0, categoria = "Nómina", fecha = fechaMes(2026, 2), tipo = TipoTransaccion.INGRESO)
+        // Marzo: 80€ cena + 30€ bizum (aunque no esté enlazado, en Gasto Neto se descuenta todo ingreso no nómina) + 1800€ nómina -> Gasto neto = 50€
         val bizumMar = Gasto(id = 4L, concepto = "Bizum cena", monto = 30.0, categoria = "Bizum", fecha = fechaMes(2026, 3, 16), tipo = TipoTransaccion.INGRESO)
-        val gMar = Gasto(id = 5L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", fecha = fechaMes(2026, 3, 15), tipo = TipoTransaccion.GASTO, bizumsEnlazados = listOf(4L))
+        val gMar = Gasto(id = 5L, concepto = "Cena", monto = 80.0, categoria = "Restaurante", fecha = fechaMes(2026, 3, 15), tipo = TipoTransaccion.GASTO)
+        val nominaMar = Gasto(id = 7L, concepto = "Nómina", monto = 1800.0, categoria = "Nómina", fecha = fechaMes(2026, 3, 1), tipo = TipoTransaccion.INGRESO)
 
-        val resultado = calcularEvolucionGastosMensual(listOf(gEne, ahorroEne, nominaFeb, bizumMar, gMar))
+        val resultado = calcularEvolucionGastosMensual(listOf(gEne, ahorroEne, devEne, nominaFeb, bizumMar, gMar, nominaMar))
 
         assertEquals(3, resultado.size)
         assertEquals("2026-01", resultado[0].mesKey)
-        assertEquals(120.0, resultado[0].ahorroMes, 0.001)
+        assertEquals(100.0, resultado[0].ahorroMes, 0.001)
         assertEquals(1, resultado[0].cantidadMovimientos)
 
         assertEquals("2026-02", resultado[1].mesKey)
@@ -203,9 +208,9 @@ class DiagramaCategoriasTest {
         assertEquals(0, resultado[1].cantidadMovimientos)
 
         assertEquals("2026-03", resultado[2].mesKey)
-        assertEquals(50.0, resultado[2].ahorroMes, 0.001) // 80€ - 30€ bizum enlazado
+        assertEquals(50.0, resultado[2].ahorroMes, 0.001)
         assertEquals(1, resultado[2].cantidadMovimientos)
-        assertEquals(170.0, resultado[2].ahorroAcumulado, 0.001)
+        assertEquals(150.0, resultado[2].ahorroAcumulado, 0.001)
     }
 
     @Test

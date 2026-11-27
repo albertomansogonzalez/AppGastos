@@ -211,17 +211,17 @@ fun calcularEvolucionNominasMensual(todosLosMovimientos: List<Gasto>): List<Punt
     calcularEvolucionMensualFiltrada(todosLosMovimientos) { it.esNomina }
 
 /**
- * Calcula la evolución temporal mensual de gastos reales (excluyendo ingresos, ahorros y gastos
- * compensados inmediatamente, y descontando los Bizums enlazados para coincidir con el diagrama circular).
+ * Calcula la evolución temporal mensual del "Gasto Neto" usando el mismo cálculo que el Resumen
+ * principal: (Gastos Totales - Ahorro apartado) - Otros ingresos (no nóminas).
  */
 fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<PuntoAhorroMensual> {
     val movimientosPorMes = todosLosMovimientos.groupBy { it.mesKey }
-    val gastosPorMes = movimientosPorMes.mapValues { (_, movs) ->
-        Gasto.filtrarGastosSinIngresoAContinuacion(movs)
-    }.filterValues { it.isNotEmpty() }
-    if (gastosPorMes.isEmpty()) return emptyList()
+    val mesesConActividadGasto = movimientosPorMes.filterValues { movs ->
+        movs.any { (!it.esIngreso && !it.esAhorro) || (it.esIngreso && !it.esNomina) }
+    }
+    if (mesesConActividadGasto.isEmpty()) return emptyList()
 
-    val limites = FiltroMesAnioHelper.obtenerLimites(gastosPorMes.keys.toList()) ?: return emptyList()
+    val limites = FiltroMesAnioHelper.obtenerLimites(mesesConActividadGasto.keys.toList()) ?: return emptyList()
     val (minYear, minMonth) = limites.first
     val (maxYear, maxMonth) = limites.second
 
@@ -231,9 +231,13 @@ fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<Punto
     var m = minMonth
     while (y < maxYear || (y == maxYear && m <= maxMonth)) {
         val mesKey = FiltroMesAnioHelper.formatoMesKey(y, m)
-        val gastosMes = gastosPorMes[mesKey].orEmpty()
-        val sumaMes = gastosMes.sumOf { maxOf(0.0, Gasto.calcularGastoNetoConBizums(it, todosLosMovimientos)) }
-        acumulado += sumaMes
+        val movsMes = movimientosPorMes[mesKey].orEmpty()
+        val gastosTotalesMes = movsMes.filter { !it.esIngreso }.sumOf { it.monto }
+        val ahorroMesTotal = movsMes.filter { !it.esIngreso && it.esAhorro }.sumOf { it.monto }
+        val ingresosNoNominaMes = movsMes.filter { it.esIngreso && !it.esNomina }.sumOf { it.monto }
+        val gastoNetoMes = (gastosTotalesMes - ahorroMesTotal) - ingresosNoNominaMes
+        val cantidadGastosMes = Gasto.filtrarGastosSinIngresoAContinuacion(movsMes).size
+        acumulado += gastoNetoMes
         val nombreMes = FiltroMesAnioHelper.nombreMes(m)
         val abrev = nombreMes.take(3)
         val anioCorto = (y % 100).toString().padStart(2, '0')
@@ -242,9 +246,9 @@ fun calcularEvolucionGastosMensual(todosLosMovimientos: List<Gasto>): List<Punto
                 mesKey = mesKey,
                 etiquetaCorta = "$abrev $anioCorto",
                 etiquetaLarga = "$nombreMes $y",
-                ahorroMes = sumaMes,
+                ahorroMes = gastoNetoMes,
                 ahorroAcumulado = acumulado,
-                cantidadMovimientos = gastosMes.size
+                cantidadMovimientos = cantidadGastosMes
             )
         )
         m++
@@ -4035,7 +4039,7 @@ fun GraficoBarrasGastosMensualesDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = rangoTexto,
+                                text = "Gasto neto · $rangoTexto",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -4140,7 +4144,7 @@ private fun GraficoBarrasTemporalGastosContent(
     var zoomHorizontal by remember(puntos) { mutableStateOf(1f) }
     var pendingScrollTarget by remember { mutableStateOf<Int?>(null) }
 
-    val valoresMensuales = remember(puntos) { puntos.map { it.ahorroMes } }
+    val valoresMensuales = remember(puntos) { puntos.map { it.ahorroMes.coerceAtLeast(0.0) } }
 
     val chartScrollState = rememberScrollState()
     LaunchedEffect(puntos.size) {
@@ -4186,10 +4190,14 @@ private fun GraficoBarrasTemporalGastosContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = currencyFormat.format(puntoActivo.ahorroMes),
+                            text = if (puntoActivo.ahorroMes >= 0.0) {
+                                currencyFormat.format(puntoActivo.ahorroMes)
+                            } else {
+                                "+${currencyFormat.format(abs(puntoActivo.ahorroMes))} (a favor)"
+                            },
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = colorBarraOscuro
+                            color = if (puntoActivo.ahorroMes >= 0.0) colorBarraOscuro else Color(0xFF047857)
                         )
                         Surface(
                             onClick = { onVerCategoriasMes(puntoActivo.mesKey) },
@@ -4406,8 +4414,9 @@ private fun GraficoBarrasTemporalGastosContent(
                                         ) {
                                             puntos.forEachIndexed { idx, punto ->
                                                 val isSel = idx == indiceSeleccionado
-                                                val ratio = (punto.ahorroMes / maxValorEjeY).toFloat().coerceIn(0f, 1f)
-                                                val barHeightDp = (162f * ratio).dp.coerceAtLeast(if (punto.ahorroMes > 0.0) 4.dp else 1.dp)
+                                                val valorBarra = punto.ahorroMes.coerceAtLeast(0.0)
+                                                val ratio = (valorBarra / maxValorEjeY).toFloat().coerceIn(0f, 1f)
+                                                val barHeightDp = (162f * ratio).dp.coerceAtLeast(if (valorBarra > 0.0) 4.dp else 1.dp)
 
                                                 Column(
                                                     modifier = Modifier
@@ -4417,9 +4426,9 @@ private fun GraficoBarrasTemporalGastosContent(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     verticalArrangement = Arrangement.Bottom
                                                 ) {
-                                                    if (mostrarValoresEncima && punto.ahorroMes > 0.0) {
+                                                    if (mostrarValoresEncima && valorBarra > 0.0) {
                                                         Text(
-                                                            text = currencyCompactFormat.format(punto.ahorroMes),
+                                                            text = currencyCompactFormat.format(valorBarra),
                                                             fontSize = 8.5.sp,
                                                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                                             color = if (isSel) colorBarraOscuro else MaterialTheme.colorScheme.onSurfaceVariant,

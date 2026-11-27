@@ -5,6 +5,7 @@ import com.example.appgastos.data.model.TipoTransaccion
 import com.example.appgastos.ui.screens.agruparGastosPorCategoria
 import com.example.appgastos.ui.screens.calcularEvolucionGastosMensual
 import com.example.appgastos.ui.screens.calcularSumaGastos
+import com.example.appgastos.ui.screens.calcularTopeEjeYVisible
 import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -205,5 +206,30 @@ class DiagramaCategoriasTest {
         assertEquals(50.0, resultado[2].ahorroMes, 0.001) // 80€ - 30€ bizum enlazado
         assertEquals(1, resultado[2].cantidadMovimientos)
         assertEquals(170.0, resultado[2].ahorroAcumulado, 0.001)
+    }
+
+    @Test
+    fun testCalcularTopeEjeYVisibleSeAdaptaAlRangoDesplazado() {
+        // 6 meses de 100px cada uno (total 600px), viewport de 200px (2 meses visibles)
+        val valores = listOf(100.0, 200.0, 1500.0, 300.0, 450.0, 250.0)
+
+        // Al principio (meses 0 y 1 visibles -> 100, 200)
+        assertEquals(200.0, calcularTopeEjeYVisible(valores, scrollPx = 0f, viewportWidthPx = 200f, totalWidthPx = 600f), 0.001)
+
+        // En medio (meses 2 y 3 visibles -> 1500, 300)
+        assertEquals(1500.0, calcularTopeEjeYVisible(valores, scrollPx = 200f, viewportWidthPx = 200f, totalWidthPx = 600f), 0.001)
+
+        // Al final (meses 4 y 5 visibles -> 450, 250)
+        assertEquals(450.0, calcularTopeEjeYVisible(valores, scrollPx = 400f, viewportWidthPx = 200f, totalWidthPx = 600f), 0.001)
+
+        // Zoom completamente alejado (todos visibles -> 1500)
+        assertEquals(1500.0, calcularTopeEjeYVisible(valores, scrollPx = 0f, viewportWidthPx = 600f, totalWidthPx = 600f), 0.001)
+    }
+
+    @Test
+    fun testCalcularTopeEjeYVisibleConVentanaEnCeroUsaFallbackGlobal() {
+        val valores = listOf(0.0, 0.0, 600.0, 400.0)
+        // Solo visibles los dos primeros meses en 0€ -> usa el máximo global (600€) en vez de colapsar a 1€
+        assertEquals(600.0, calcularTopeEjeYVisible(valores, scrollPx = 0f, viewportWidthPx = 200f, totalWidthPx = 400f), 0.001)
     }
 }

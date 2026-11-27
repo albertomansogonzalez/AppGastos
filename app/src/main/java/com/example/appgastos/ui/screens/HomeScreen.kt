@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -394,6 +396,39 @@ fun calcularTopeEjeYRobusto(valores: List<Double>): Double {
         }
     }
     return maxReal
+}
+
+/**
+ * Calcula el tope dinámico del eje Y teniendo en cuenta únicamente los meses actualmente
+ * visibles en el área desplazable del gráfico (según scroll horizontal y zoom).
+ */
+fun calcularTopeEjeYVisible(
+    valores: List<Double>,
+    scrollPx: Float,
+    viewportWidthPx: Float,
+    totalWidthPx: Float
+): Double {
+    if (valores.isEmpty()) return 1.0
+    if (valores.size == 1 || totalWidthPx <= 0f || viewportWidthPx <= 0f) {
+        return (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    }
+    val anchoItemPx = totalWidthPx / valores.size.toFloat()
+    val inicioVisible = scrollPx.coerceAtLeast(0f)
+    val finVisible = (inicioVisible + viewportWidthPx).coerceAtMost(totalWidthPx)
+    val margenPx = anchoItemPx * 0.15f
+    val primerIndice = ((inicioVisible + margenPx) / anchoItemPx).toInt().coerceIn(0, valores.lastIndex)
+    val ultimoIndice = ((finVisible - margenPx) / anchoItemPx).toInt().coerceIn(primerIndice, valores.lastIndex)
+
+    var maxVisible = 0.0
+    for (i in primerIndice..ultimoIndice) {
+        if (valores[i] > maxVisible) {
+            maxVisible = valores[i]
+        }
+    }
+    if (maxVisible <= 0.0) {
+        return (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    }
+    return maxVisible
 }
 
 /**
@@ -4093,9 +4128,7 @@ private fun GraficoBarrasTemporalGastosContent(
     val totalGastos = puntos.lastOrNull()?.ahorroAcumulado ?: 0.0
     val mediaMensual = totalGastos / puntos.size.coerceAtLeast(1)
     val mesMayorGasto = remember(puntos) { puntos.maxByOrNull { it.ahorroMes } }
-    val maxValor = remember(puntos) {
-        (puntos.maxOfOrNull { it.ahorroMes } ?: 0.0).coerceAtLeast(1.0)
-    }
+    val valoresMensuales = remember(puntos) { puntos.map { it.ahorroMes } }
 
     val chartScrollState = rememberScrollState()
     LaunchedEffect(puntos.size) {
@@ -4286,62 +4319,86 @@ private fun GraficoBarrasTemporalGastosContent(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    // Eje Y fijo a la izquierda
-                    Column(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(180.dp)
-                            .padding(top = 18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text(
-                            text = currencyCompactFormat.format(maxValor),
-                            fontSize = 9.5.sp,
-                            color = MaterialTheme.colorScheme.outline,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = currencyCompactFormat.format(maxValor / 2.0),
-                            fontSize = 9.5.sp,
-                            color = MaterialTheme.colorScheme.outline,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = currencyCompactFormat.format(0.0),
-                            fontSize = 9.5.sp,
-                            color = MaterialTheme.colorScheme.outline,
-                            maxLines = 1
-                        )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val yAxisWidthDp = 52.dp
+                    val yAxisSpacerDp = 6.dp
+                    val viewportWidthDp = (maxWidth - yAxisWidthDp - yAxisSpacerDp).coerceAtLeast(1.dp)
+                    val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 52).dp)
+                    val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
+                    val maxZoom = 4.0f
+                    val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
+
+                    val density = LocalDensity.current
+                    val viewportWidthPx = with(density) { viewportWidthDp.toPx() }
+                    val totalWidthPx = with(density) { anchoGraficoDp.toPx() }
+
+                    // Escala dinámica del eje Y según los meses actualmente visibles en pantalla
+                    val maxValorObjetivo by remember(valoresMensuales, viewportWidthPx, totalWidthPx) {
+                        derivedStateOf {
+                            calcularTopeEjeYVisible(
+                                valores = valoresMensuales,
+                                scrollPx = chartScrollState.value.toFloat(),
+                                viewportWidthPx = viewportWidthPx,
+                                totalWidthPx = totalWidthPx
+                            )
+                        }
+                    }
+                    val maxValorAnimado by animateFloatAsState(
+                        targetValue = maxValorObjetivo.toFloat(),
+                        animationSpec = tween(durationMillis = 200),
+                        label = "maxValorEjeYGastos"
+                    )
+                    val maxValorEjeY = maxValorAnimado.toDouble().coerceAtLeast(1.0)
+
+                    LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
+                        val target = pendingScrollTarget
+                        if (target != null) {
+                            chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
+                            pendingScrollTarget = null
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
+                    val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
+                    val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
+                    val mostrarValoresEncima = anchoPorMesDp >= 44f
 
-                    // Área del gráfico de barras con zoom por pinza (2 dedos) y scroll horizontal (1 dedo)
-                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                        val viewportWidthDp = maxWidth.coerceAtLeast(1.dp)
-                        val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 52).dp)
-                        val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
-                        val maxZoom = 4.0f
-                        val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
-
-                        LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
-                            val target = pendingScrollTarget
-                            if (target != null) {
-                                chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
-                                pendingScrollTarget = null
-                            }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        // Eje Y dinámico a la izquierda (ajustado a los datos visibles)
+                        Column(
+                            modifier = Modifier
+                                .width(yAxisWidthDp)
+                                .height(180.dp)
+                                .padding(top = 18.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = currencyCompactFormat.format(maxValorEjeY),
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = currencyCompactFormat.format(maxValorEjeY / 2.0),
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = currencyCompactFormat.format(0.0),
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1
+                            )
                         }
 
-                        val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
-                        val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
-                        val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
-                        val mostrarValoresEncima = anchoPorMesDp >= 44f
+                        Spacer(modifier = Modifier.width(yAxisSpacerDp))
 
+                        // Área del gráfico de barras con zoom por pinza (2 dedos) y scroll horizontal (1 dedo)
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .pointerInput(minZoom, maxZoom, puntos.size) {
                                     if (puntos.size < 2) return@pointerInput
                                     awaitEachGesture {
@@ -4412,7 +4469,7 @@ private fun GraficoBarrasTemporalGastosContent(
                                         ) {
                                             puntos.forEachIndexed { idx, punto ->
                                                 val isSel = idx == indiceSeleccionado
-                                                val ratio = (punto.ahorroMes / maxValor).toFloat().coerceIn(0f, 1f)
+                                                val ratio = (punto.ahorroMes / maxValorEjeY).toFloat().coerceIn(0f, 1f)
                                                 val barHeightDp = (162f * ratio).dp.coerceAtLeast(if (punto.ahorroMes > 0.0) 4.dp else 1.dp)
 
                                                 Column(

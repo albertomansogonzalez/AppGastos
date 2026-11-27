@@ -3942,14 +3942,15 @@ fun GraficoBarrasGastosMensualesDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f),
+                .wrapContentHeight()
+                .heightIn(max = 620.dp),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(
@@ -4013,7 +4014,7 @@ fun GraficoBarrasGastosMensualesDialog(
                     mesInicialKey = mesInicialKey,
                     onVerCategoriasMes = onVerCategoriasMes,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                 )
 
@@ -4524,58 +4525,6 @@ private fun GraficoBarrasTemporalGastosContent(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Desglose mensual (del más reciente al más antiguo)
-        Text(
-            text = "Desglose por mes",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        puntos.indices.reversed().forEach { idx ->
-            val punto = puntos[idx]
-            val isSel = idx == indiceSeleccionado
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { indiceSeleccionado = idx },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isSel) colorBarra.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = if (isSel) 1.5.dp else 1.dp,
-                    color = if (isSel) colorBarra else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = punto.etiquetaLarga,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${punto.cantidadMovimientos} ${if (punto.cantidadMovimientos == 1) "gasto" else "gastos"}",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                    Text(
-                        text = if (punto.ahorroMes > 0.0) "-${currencyFormat.format(punto.ahorroMes)}" else currencyFormat.format(0.0),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (punto.ahorroMes > 0.0) colorBarraOscuro else MaterialTheme.colorScheme.outline
-                    )
                 }
             }
         }

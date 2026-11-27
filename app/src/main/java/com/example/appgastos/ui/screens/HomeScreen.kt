@@ -900,7 +900,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
                     canIncrement = canIncMonth,
                     onAnterior = onAnterior,
                     onSiguiente = onSiguiente,
-                    onFechaClick = { showSeleccionarMesDialog = true }
+                    onFechaClick = { showSeleccionarMesDialog = true },
+                    onAhorroClick = { showGraficoAhorroDialog = true }
                 )
             }
 
@@ -1747,7 +1748,8 @@ fun ResumenFinancieroCard(
     canIncrement: Boolean = false,
     onAnterior: () -> Unit = {},
     onSiguiente: () -> Unit = {},
-    onFechaClick: () -> Unit = {}
+    onFechaClick: () -> Unit = {},
+    onAhorroClick: (() -> Unit)? = null
 ) {
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
     var showCalculoGastoNeto by remember { mutableStateOf(false) }
@@ -1897,7 +1899,8 @@ fun ResumenFinancieroCard(
                     colorIcono = Color(0xFF0D9488),
                     fondoIcono = Color(0xFF0D9488).copy(alpha = 0.18f),
                     colorValor = Color(0xFF0D9488),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = onAhorroClick
                 )
             }
 
@@ -2064,10 +2067,13 @@ private fun MetricaResumenItem(
     fondoIcono: Color,
     colorValor: Color,
     modifier: Modifier = Modifier,
-    onInfoClick: (() -> Unit)? = null
+    onInfoClick: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

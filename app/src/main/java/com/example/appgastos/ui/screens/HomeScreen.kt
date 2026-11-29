@@ -7093,12 +7093,12 @@ fun ModificarCategoriaDialog(
                     }
                 }
 
-                // Campo para editar o añadir descripción
+                // Campo para editar o añadir título
                 OutlinedTextField(
                     value = descripcionTexto,
                     onValueChange = { descripcionTexto = it },
-                    label = { Text("Descripción") },
-                    placeholder = { Text("Añadir descripción personalizada...") },
+                    label = { Text("Título") },
+                    placeholder = { Text("Añadir título personalizado...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

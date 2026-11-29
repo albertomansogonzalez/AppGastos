@@ -170,7 +170,7 @@ data class Gasto(
          * Busca los ingresos de tipo Bizum que se encuentren en un rango de fecha respecto al movimiento
          * especificado (por defecto, entre 10 días antes y 30 días después: -10, +30 días).
          * Por defecto, solo incluye Bizums que no estén enlazados a ningún otro gasto distinto de [movimiento]
-         * y cuyo monto sea menor o igual al monto del gasto.
+         * y cuyo monto no supere el monto del gasto en más de un 5% ([toleranciaPorcentaje] = 0.05).
          */
         fun buscarBizumsEnRango(
             movimiento: Gasto,
@@ -178,7 +178,8 @@ data class Gasto(
             diasAntes: Int = 10,
             diasDespues: Int = 30,
             soloSinEnlaceAOtro: Boolean = true,
-            soloMontoMenorOIgual: Boolean = true
+            soloMontoMenorOIgual: Boolean = true,
+            toleranciaPorcentaje: Double = 0.05
         ): List<Gasto> {
             val cal = Calendar.getInstance()
             cal.timeInMillis = movimiento.fecha
@@ -206,12 +207,14 @@ data class Gasto(
                 emptySet()
             }
 
+            val montoMaximoPermitido = movimiento.monto * (1.0 + toleranciaPorcentaje.coerceAtLeast(0.0)) + 0.001
+
             return movimientos.filter { item ->
                 item.id != movimiento.id &&
                 item.esBizum &&
                 item.fecha in fechaDesde..fechaHasta &&
                 item.id !in enlazadosAOtro &&
-                (!soloMontoMenorOIgual || item.monto <= (movimiento.monto + 0.001))
+                (!soloMontoMenorOIgual || item.monto <= montoMaximoPermitido)
             }.sortedWith(
                 compareBy<Gasto> { abs(calcularDiferenciaDias(movimiento.fecha, it.fecha)) }
                     .thenBy { abs(it.fecha - movimiento.fecha) }

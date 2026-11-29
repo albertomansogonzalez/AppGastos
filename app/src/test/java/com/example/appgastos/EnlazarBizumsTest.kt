@@ -412,25 +412,27 @@ class EnlazarBizumsTest {
 
         val bizumMenor = Gasto(id = 10L, concepto = "Bizum menor", monto = 20.0, categoria = "Bizum", fecha = crearFecha(1), tipo = TipoTransaccion.INGRESO)
         val bizumIgual = Gasto(id = 20L, concepto = "Bizum exacto", monto = 50.0, categoria = "Bizum", fecha = crearFecha(2), tipo = TipoTransaccion.INGRESO)
-        val bizumMayorLigeramente = Gasto(id = 30L, concepto = "Bizum mayor ligero", monto = 50.5, categoria = "Bizum", fecha = crearFecha(3), tipo = TipoTransaccion.INGRESO)
+        val bizumDentroTolerancia5Pct = Gasto(id = 30L, concepto = "Bizum +5% exacto", monto = 52.5, categoria = "Bizum", fecha = crearFecha(3), tipo = TipoTransaccion.INGRESO)
+        val bizumSuperaTolerancia = Gasto(id = 35L, concepto = "Bizum supera 5%", monto = 52.6, categoria = "Bizum", fecha = crearFecha(3), tipo = TipoTransaccion.INGRESO)
         val bizumMayorDoble = Gasto(id = 40L, concepto = "Bizum mucho mayor", monto = 100.0, categoria = "Bizum", fecha = crearFecha(4), tipo = TipoTransaccion.INGRESO)
         val bizumMenor2 = Gasto(id = 50L, concepto = "Bizum menor 2", monto = 10.0, categoria = "Bizum", fecha = crearFecha(5), tipo = TipoTransaccion.INGRESO)
 
-        val lista = listOf(bizumMenor, bizumIgual, bizumMayorLigeramente, bizumMayorDoble, bizumMenor2)
+        val lista = listOf(bizumMenor, bizumIgual, bizumDentroTolerancia5Pct, bizumSuperaTolerancia, bizumMayorDoble, bizumMenor2)
 
         val encontrados = Gasto.buscarBizumsEnRango(gastoRef, lista)
 
-        // Solo deben aparecer los que tienen monto <= 50.0 (bizumMenor, bizumIgual, bizumMenor2)
-        assertEquals(3, encontrados.size)
+        // Deben aparecer los que tienen monto <= 50.0 * 1.05 = 52.5 (bizumMenor, bizumIgual, bizumDentroTolerancia5Pct, bizumMenor2)
+        assertEquals(4, encontrados.size)
         val ids = encontrados.map { it.id }
         assertTrue(ids.contains(10L))
         assertTrue(ids.contains(20L))
+        assertTrue(ids.contains(30L))
         assertTrue(ids.contains(50L))
-        assertTrue(!ids.contains(30L))
+        assertTrue(!ids.contains(35L))
         assertTrue(!ids.contains(40L))
 
-        // Si se deshabilita el filtro de monto, deben aparecer todos los 5 bizums
+        // Si se deshabilita el filtro de monto, deben aparecer todos los 6 bizums
         val todosSinFiltro = Gasto.buscarBizumsEnRango(gastoRef, lista, soloMontoMenorOIgual = false)
-        assertEquals(5, todosSinFiltro.size)
+        assertEquals(6, todosSinFiltro.size)
     }
 }

@@ -104,6 +104,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -4707,7 +4708,7 @@ fun GraficoTemporalAhorroDialog(
         mensajeVacio = "No hay movimientos de ahorro registrados",
         mostrarAcumulado = true,
         mostrarAnual = true,
-        ajustarEjeYPorOutliers = true,
+        escalaYDinamicaEnMensual = true,
         permitirSuavizado = true,
         puntos = puntos,
         onDismiss = onDismiss
@@ -4737,7 +4738,7 @@ fun GraficoTemporalNominasDialog(
         mensajeVacio = "No hay nóminas registradas",
         mostrarAcumulado = false,
         mostrarAnual = false,
-        ajustarEjeYPorOutliers = false,
+        escalaYDinamicaEnMensual = false,
         permitirSuavizado = false,
         puntos = puntos,
         onDismiss = onDismiss
@@ -4757,7 +4758,7 @@ private fun GraficoEvolucionTemporalDialog(
     mensajeVacio: String,
     mostrarAcumulado: Boolean = true,
     mostrarAnual: Boolean = false,
-    ajustarEjeYPorOutliers: Boolean = false,
+    escalaYDinamicaEnMensual: Boolean = false,
     permitirSuavizado: Boolean = false,
     puntos: List<PuntoAhorroMensual>,
     onDismiss: () -> Unit
@@ -4805,18 +4806,10 @@ private fun GraficoEvolucionTemporalDialog(
         val base = puntos.map { if (usarAcumulado) it.ahorroAcumulado else it.ahorroMes }
         if (usarSuavizado) calcularSuavizadoMensual(base) else base
     }
-    val maxValor = remember(valores, ajustarEjeYPorOutliers, usarAcumulado) {
-        if (ajustarEjeYPorOutliers && !usarAcumulado) {
-            calcularTopeEjeYRobusto(valores)
-        } else {
-            (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-        }
+    val maxValorGlobal = remember(valores) {
+        (valores.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     }
-    val cantidadFueraDeRango = remember(valores, maxValor) {
-        valores.count { it > maxValor * 1.0001 }
-    }
-    val hayValoresFueraDeRango = cantidadFueraDeRango > 0
-    val colorOutlier = Color(0xFFD97706)
+    val usarEscalaYDinamica = escalaYDinamicaEnMensual && !usarAcumulado
 
     val chartScrollState = rememberScrollState()
     val anualScrollState = rememberScrollState()
@@ -5534,62 +5527,87 @@ private fun GraficoEvolucionTemporalDialog(
                                     }
                                 }
 
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    // Eje Y fijo a la izquierda
-                                    Column(
-                                        modifier = Modifier
-                                            .width(54.dp)
-                                            .height(170.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                        horizontalAlignment = Alignment.End
-                                    ) {
-                                        Text(
-                                            text = if (hayValoresFueraDeRango) "≥${currencyCompactFormat.format(maxValor)}"
-                                                   else currencyCompactFormat.format(maxValor),
-                                            fontSize = 9.5.sp,
-                                            fontWeight = if (hayValoresFueraDeRango) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (hayValoresFueraDeRango) colorOutlier else MaterialTheme.colorScheme.outline,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = currencyCompactFormat.format(maxValor / 2.0),
-                                            fontSize = 9.5.sp,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = currencyCompactFormat.format(0.0),
-                                            fontSize = 9.5.sp,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            maxLines = 1
-                                        )
-                                    }
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val yAxisWidthDp = 54.dp
+                                    val yAxisSpacerDp = 6.dp
+                                    val viewportWidthDp = (maxWidth - yAxisWidthDp - yAxisSpacerDp).coerceAtLeast(1.dp)
+                                    val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 54).dp)
+                                    val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
+                                    val maxZoom = 4.0f
+                                    val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
 
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    val density = LocalDensity.current
+                                    val viewportWidthPx = with(density) { viewportWidthDp.toPx() }
+                                    val totalWidthPx = with(density) { anchoGraficoDp.toPx() }
 
-                                    // Área del gráfico con detección de pinza (2 dedos) para zoom horizontal y scroll (1 dedo)
-                                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                                        val viewportWidthDp = maxWidth.coerceAtLeast(1.dp)
-                                        val baseWidthDp = maxOf(viewportWidthDp, (puntos.size * 54).dp)
-                                        val minZoom = (viewportWidthDp.value / baseWidthDp.value).coerceIn(0.05f, 1f)
-                                        val maxZoom = 4.0f
-                                        val anchoGraficoDp = (baseWidthDp * zoomHorizontal).coerceAtLeast(viewportWidthDp)
-
-                                        LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
-                                            val target = pendingScrollTarget
-                                            if (target != null) {
-                                                chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
-                                                pendingScrollTarget = null
+                                    val maxValorObjetivo by remember(valores, usarEscalaYDinamica, maxValorGlobal, viewportWidthPx, totalWidthPx) {
+                                        derivedStateOf {
+                                            if (usarEscalaYDinamica) {
+                                                calcularTopeEjeYVisible(
+                                                    valores = valores,
+                                                    scrollPx = chartScrollState.value.toFloat(),
+                                                    viewportWidthPx = viewportWidthPx,
+                                                    totalWidthPx = totalWidthPx
+                                                )
+                                            } else {
+                                                maxValorGlobal
                                             }
                                         }
+                                    }
+                                    val maxValorAnimado by animateFloatAsState(
+                                        targetValue = maxValorObjetivo.toFloat(),
+                                        animationSpec = tween(durationMillis = 200),
+                                        label = "maxValorEjeYEvolucion"
+                                    )
+                                    val maxValorEjeY = maxValorAnimado.toDouble().coerceAtLeast(1.0)
 
-                                        val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
-                                        val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
-                                        val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
+                                    LaunchedEffect(anchoGraficoDp, pendingScrollTarget) {
+                                        val target = pendingScrollTarget
+                                        if (target != null) {
+                                            chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
+                                            pendingScrollTarget = null
+                                        }
+                                    }
 
+                                    val anchoPorMesDp = anchoGraficoDp.value / puntos.size.coerceAtLeast(1)
+                                    val modoEscalaEjeX = determinarModoEscalaEjeX(anchoPorMesDp)
+                                    val bloquesAnio = remember(puntos) { agruparBloquesAnioEjeX(puntos) }
+
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        // Eje Y a la izquierda (dinámico según los datos visibles en Ahorro mensual)
+                                        Column(
+                                            modifier = Modifier
+                                                .width(yAxisWidthDp)
+                                                .height(170.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                            horizontalAlignment = Alignment.End
+                                        ) {
+                                            Text(
+                                                text = currencyCompactFormat.format(maxValorEjeY),
+                                                fontSize = 9.5.sp,
+                                                color = MaterialTheme.colorScheme.outline,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = currencyCompactFormat.format(maxValorEjeY / 2.0),
+                                                fontSize = 9.5.sp,
+                                                color = MaterialTheme.colorScheme.outline,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = currencyCompactFormat.format(0.0),
+                                                fontSize = 9.5.sp,
+                                                color = MaterialTheme.colorScheme.outline,
+                                                maxLines = 1
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.width(yAxisSpacerDp))
+
+                                        // Área del gráfico con detección de pinza (2 dedos) para zoom horizontal y scroll (1 dedo)
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
+                                                .weight(1f)
                                                 .pointerInput(minZoom, maxZoom, puntos.size) {
                                                     if (puntos.size < 2) return@pointerInput
                                                     awaitEachGesture {
@@ -5636,7 +5654,11 @@ private fun GraficoEvolucionTemporalDialog(
                                                             .fillMaxWidth()
                                                             .height(170.dp)
                                                     ) {
-                                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                                        Canvas(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .clipToBounds()
+                                                        ) {
                                                             val padTop = 14.dp.toPx()
                                                             val padBottom = 10.dp.toPx()
                                                             val padX = 20.dp.toPx()
@@ -5660,7 +5682,7 @@ private fun GraficoEvolucionTemporalDialog(
                                                                 } else {
                                                                     padX + (usableWidth * idx / (valores.size - 1).toFloat())
                                                                 }
-                                                                val ratio = (value / maxValor).toFloat().coerceIn(0f, 1f)
+                                                                val ratio = (value / maxValorEjeY).toFloat().coerceAtLeast(0f)
                                                                 val y = padTop + usableHeight * (1f - ratio)
                                                                 Offset(x, y)
                                                             }
@@ -5724,12 +5746,11 @@ private fun GraficoEvolucionTemporalDialog(
                                                                 )
                                                             }
 
-                                                            // Puntos de cada mes (con marcador superior ámbar si el valor supera el tope del eje Y)
+                                                            // Puntos de cada mes
                                                             coords.forEachIndexed { idx, pt ->
                                                                 val isSel = idx == indiceSeleccionado
-                                                                val fueraDeRango = valores[idx] > maxValor * 1.0001
-                                                                val colorPunto = if (fueraDeRango) colorOutlier else if (isSel) colorAhorroOscuro else colorAhorro
-                                                                if (isSel || fueraDeRango) {
+                                                                val colorPunto = if (isSel) colorAhorroOscuro else colorAhorro
+                                                                if (isSel) {
                                                                     drawCircle(
                                                                         color = colorPunto.copy(alpha = 0.22f),
                                                                         radius = 9.dp.toPx(),
@@ -5738,25 +5759,14 @@ private fun GraficoEvolucionTemporalDialog(
                                                                 }
                                                                 drawCircle(
                                                                     color = surfaceColor,
-                                                                    radius = if (isSel || fueraDeRango) 5.5.dp.toPx() else 4.dp.toPx(),
+                                                                    radius = if (isSel) 5.5.dp.toPx() else 4.dp.toPx(),
                                                                     center = pt
                                                                 )
                                                                 drawCircle(
                                                                     color = colorPunto,
-                                                                    radius = if (isSel || fueraDeRango) 4.dp.toPx() else 2.8.dp.toPx(),
+                                                                    radius = if (isSel) 4.dp.toPx() else 2.8.dp.toPx(),
                                                                     center = pt
                                                                 )
-                                                                if (fueraDeRango) {
-                                                                    val triSize = 4.dp.toPx()
-                                                                    val triBaseY = (pt.y - 6.5.dp.toPx()).coerceAtLeast(triSize + 1f)
-                                                                    val triPath = Path().apply {
-                                                                        moveTo(pt.x, triBaseY - triSize)
-                                                                        lineTo(pt.x - triSize, triBaseY)
-                                                                        lineTo(pt.x + triSize, triBaseY)
-                                                                        close()
-                                                                    }
-                                                                    drawPath(path = triPath, color = colorOutlier)
-                                                                }
                                                             }
                                                         }
 
@@ -5841,15 +5851,6 @@ private fun GraficoEvolucionTemporalDialog(
                                             }
                                         }
                                     }
-                                }
-
-                                if (hayValoresFueraDeRango) {
-                                    Text(
-                                        text = "▲ $cantidadFueraDeRango ${if (cantidadFueraDeRango == 1) "mes supera" else "meses superan"} el tope del eje (escala ajustada a la mayoría)",
-                                        fontSize = 10.sp,
-                                        color = colorOutlier,
-                                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
-                                    )
                                 }
                             }
                         }

@@ -32,7 +32,8 @@ data class Gasto(
     val iban: String? = null,
     val tipo: TipoTransaccion = TipoTransaccion.GASTO,
     val descripcion: String? = null,
-    val bizumsEnlazados: List<Long> = emptyList()
+    val bizumsEnlazados: List<Long> = emptyList(),
+    val nota: String? = null
 ) {
     val esIngreso: Boolean get() = tipo == TipoTransaccion.INGRESO
 

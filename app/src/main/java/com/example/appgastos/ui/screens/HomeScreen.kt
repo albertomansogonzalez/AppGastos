@@ -192,7 +192,8 @@ fun filtrarPorTexto(
     return movimientos.filter { gasto ->
         normalizarParaBusqueda(gasto.concepto).contains(normalizado) ||
             normalizarParaBusqueda(gasto.categoria).contains(normalizado) ||
-            (gasto.descripcion != null && normalizarParaBusqueda(gasto.descripcion).contains(normalizado))
+            (gasto.descripcion != null && normalizarParaBusqueda(gasto.descripcion).contains(normalizado)) ||
+            (gasto.nota != null && normalizarParaBusqueda(gasto.nota).contains(normalizado))
     }
 }
 
@@ -1703,8 +1704,8 @@ fun HomeScreen(viewModel: GastosViewModel) {
             categorias = if (gastoAModificar.esIngreso) categoriasIngreso else categoriasGasto,
             todosLosMovimientos = gastos,
             iconosMap = if (gastoAModificar.esIngreso) iconosIngreso else iconosGasto,
-            onGuardar = { nuevaCategoria, nuevaDescripcion, nuevosBizums ->
-                viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion, nuevosBizums)
+            onGuardar = { nuevaCategoria, nuevaDescripcion, nuevaNota, nuevosBizums ->
+                viewModel.actualizarGasto(gastoAModificar.id, nuevaCategoria, nuevaDescripcion, nuevosBizums, nuevaNota)
                 gastoParaModificarCategoria = null
             },
             onDelete = {
@@ -3029,6 +3030,15 @@ fun GastoItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!gasto.nota.isNullOrBlank()) {
+                        Text(
+                            text = gasto.nota,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -6895,12 +6905,13 @@ fun ModificarCategoriaDialog(
     categorias: List<String>,
     todosLosMovimientos: List<Gasto> = emptyList(),
     iconosMap: Map<String, String> = emptyMap(),
-    onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?, nuevosBizums: Set<Long>) -> Unit,
+    onGuardar: (nuevaCategoria: String, nuevaDescripcion: String?, nuevaNota: String?, nuevosBizums: Set<Long>) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var categoriaSeleccionada by remember(gasto) { mutableStateOf(gasto.categoria) }
     var descripcionTexto by remember(gasto) { mutableStateOf(gasto.descripcion ?: "") }
+    var notaTexto by remember(gasto) { mutableStateOf(gasto.nota ?: "") }
     var showEnlazarBizumsDialog by remember { mutableStateOf(false) }
     var bizumsEnlazadosIds by remember(gasto) { mutableStateOf(gasto.bizumsEnlazados.toSet()) }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
@@ -7103,6 +7114,17 @@ fun ModificarCategoriaDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Campo extra para editar o añadir descripción detallada
+                OutlinedTextField(
+                    value = notaTexto,
+                    onValueChange = { notaTexto = it },
+                    label = { Text("Descripción") },
+                    placeholder = { Text("Añadir descripción o notas...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Text(
                     text = "Selecciona una nueva categoría:",
                     style = MaterialTheme.typography.labelMedium,
@@ -7222,6 +7244,7 @@ fun ModificarCategoriaDialog(
                     onGuardar(
                         categoriaSeleccionada,
                         descripcionTexto.trim().ifEmpty { null },
+                        notaTexto.trim().ifEmpty { null },
                         if (!gasto.esIngreso) bizumsEnlazadosIds else emptySet()
                     )
                 },

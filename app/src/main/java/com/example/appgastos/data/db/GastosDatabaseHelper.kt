@@ -11,7 +11,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
 
     companion object {
         private const val DATABASE_NAME = "gastos.db"
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
 
         const val TABLE_GASTOS = "gastos"
         const val COLUMN_ID = "id"
@@ -21,6 +21,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         const val COLUMN_FECHA = "fecha"
         const val COLUMN_IBAN = "iban"
         const val COLUMN_TIPO = "tipo"
+        const val COLUMN_NOTA = "nota"
 
         const val TABLE_DESCRIPCIONES = "descripciones"
         const val COLUMN_DESC_ID = "id"
@@ -47,7 +48,8 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 $COLUMN_CATEGORIA TEXT NOT NULL,
                 $COLUMN_FECHA INTEGER NOT NULL,
                 $COLUMN_IBAN TEXT,
-                $COLUMN_TIPO TEXT NOT NULL DEFAULT 'GASTO'
+                $COLUMN_TIPO TEXT NOT NULL DEFAULT 'GASTO',
+                $COLUMN_NOTA TEXT
             )
         """.trimIndent()
         db.execSQL(createGastosTable)
@@ -112,6 +114,11 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 """.trimIndent())
             } catch (_: Exception) {}
         }
+        if (oldVersion < 7) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_GASTOS ADD COLUMN $COLUMN_NOTA TEXT")
+            } catch (_: Exception) {}
+        }
     }
 
     fun insertGasto(gasto: Gasto): Long {
@@ -123,6 +130,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
             put(COLUMN_FECHA, gasto.fecha)
             put(COLUMN_IBAN, gasto.iban)
             put(COLUMN_TIPO, gasto.tipo.name)
+            put(COLUMN_NOTA, gasto.nota?.trim()?.ifEmpty { null })
         }
         val id = db.insert(TABLE_GASTOS, null, values)
         if (id != -1L && !gasto.descripcion.isNullOrBlank()) {
@@ -157,6 +165,7 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                     put(COLUMN_FECHA, gasto.fecha)
                     put(COLUMN_IBAN, gasto.iban)
                     put(COLUMN_TIPO, gasto.tipo.name)
+                    put(COLUMN_NOTA, gasto.nota?.trim()?.ifEmpty { null })
                 }
                 val id = db.insert(TABLE_GASTOS, null, values)
                 if (id != -1L) {
@@ -190,7 +199,8 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 g.$COLUMN_FECHA,
                 g.$COLUMN_IBAN,
                 g.$COLUMN_TIPO,
-                d.$COLUMN_DESC_TEXTO
+                d.$COLUMN_DESC_TEXTO,
+                g.$COLUMN_NOTA
             FROM $TABLE_GASTOS g
             LEFT JOIN $TABLE_DESCRIPCIONES d ON g.$COLUMN_ID = d.$COLUMN_DESC_GASTO_ID
             ORDER BY g.$COLUMN_FECHA DESC
@@ -224,12 +234,14 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                 val ibanIdx = it.getColumnIndex(COLUMN_IBAN)
                 val tipoIdx = it.getColumnIndex(COLUMN_TIPO)
                 val descIdx = it.getColumnIndex(COLUMN_DESC_TEXTO)
+                val notaIdx = it.getColumnIndex(COLUMN_NOTA)
 
                 do {
                     val idVal = it.getLong(idIdx)
                     val tipoStr = if (tipoIdx != -1 && !it.isNull(tipoIdx)) it.getString(tipoIdx) else "GASTO"
                     val tipo = if (tipoStr == "INGRESO") TipoTransaccion.INGRESO else TipoTransaccion.GASTO
                     val desc = if (descIdx != -1 && !it.isNull(descIdx)) it.getString(descIdx) else null
+                    val notaVal = if (notaIdx != -1 && !it.isNull(notaIdx)) it.getString(notaIdx) else null
 
                     list.add(
                         Gasto(
@@ -241,7 +253,8 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
                             iban = if (ibanIdx != -1 && !it.isNull(ibanIdx)) it.getString(ibanIdx) else null,
                             tipo = tipo,
                             descripcion = desc,
-                            bizumsEnlazados = bizumsMap[idVal] ?: emptyList()
+                            bizumsEnlazados = bizumsMap[idVal] ?: emptyList(),
+                            nota = notaVal
                         )
                     )
                 } while (it.moveToNext())
@@ -284,10 +297,11 @@ class GastosDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         return null
     }
 
-    fun updateGasto(id: Long, nuevaCategoria: String, nuevaDescripcion: String?): Boolean {
+    fun updateGasto(id: Long, nuevaCategoria: String, nuevaDescripcion: String?, nuevaNota: String? = null): Boolean {
         val db = writableDatabase
         val values = ContentValues().apply {
             put(COLUMN_CATEGORIA, nuevaCategoria)
+            put(COLUMN_NOTA, nuevaNota?.trim()?.ifEmpty { null })
         }
         val rows = db.update(TABLE_GASTOS, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
         setDescripcionGasto(id, nuevaDescripcion)

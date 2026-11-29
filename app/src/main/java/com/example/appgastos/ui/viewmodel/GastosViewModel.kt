@@ -657,10 +657,16 @@ class GastosViewModel(application: Application) : AndroidViewModel(application) 
         id: Long,
         nuevaCategoria: String,
         nuevaDescripcion: String?,
-        bizumsEnlazados: Set<Long> = emptySet()
+        bizumsEnlazados: Set<Long> = emptySet(),
+        nuevaNota: String? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            dbHelper.updateGasto(id, nuevaCategoria.trim(), nuevaDescripcion?.trim()?.ifEmpty { null })
+            dbHelper.updateGasto(
+                id,
+                nuevaCategoria.trim(),
+                nuevaDescripcion?.trim()?.ifEmpty { null },
+                nuevaNota?.trim()?.ifEmpty { null }
+            )
             dbHelper.setBizumsEnlazados(id, bizumsEnlazados)
             cargarGastos()
         }

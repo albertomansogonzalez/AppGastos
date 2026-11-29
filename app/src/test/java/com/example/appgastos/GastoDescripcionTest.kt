@@ -2,6 +2,7 @@ package com.example.appgastos
 
 import com.example.appgastos.data.model.Gasto
 import com.example.appgastos.data.model.TipoTransaccion
+import com.example.appgastos.ui.screens.filtrarPorTexto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,5 +107,37 @@ class GastoDescripcionTest {
             descripcion = "Sueldo empresa mensual"
         )
         assertTrue(ingresoNomina.esNomina)
+    }
+
+    @Test
+    fun `campo extra nota se guarda independiente del titulo y se incluye en busqueda`() {
+        val gasto = Gasto(
+            id = 1L,
+            concepto = "TFR 1234",
+            monto = 45.0,
+            categoria = "Restaurante",
+            tipo = TipoTransaccion.GASTO,
+            descripcion = "Cena cumpleaños",
+            nota = "Con amigos del trabajo en pizzería"
+        )
+        val otroGasto = Gasto(
+            id = 2L,
+            concepto = "Mercadona",
+            monto = 30.0,
+            categoria = "Alimentación",
+            tipo = TipoTransaccion.GASTO
+        )
+
+        assertEquals("Cena cumpleaños", gasto.descripcion)
+        assertEquals("Con amigos del trabajo en pizzería", gasto.nota)
+        assertNull(otroGasto.nota)
+
+        // La nota no afecta a matches (deduplicación)
+        assertTrue(gasto.matches(gasto.copy(nota = null)))
+
+        // La búsqueda por texto encuentra el movimiento por el campo extra Descripción (nota)
+        val filtrados = filtrarPorTexto(listOf(gasto, otroGasto), "pizzeria")
+        assertEquals(1, filtrados.size)
+        assertEquals(1L, filtrados.first().id)
     }
 }

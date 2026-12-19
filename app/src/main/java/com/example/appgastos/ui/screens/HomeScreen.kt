@@ -602,7 +602,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
         }
     }
 
-    var filtroTipo by remember { mutableStateOf("TODOS") } // "TODOS", "INGRESOS", "GASTOS", "NOMINAS", "AHORRO"
+    var filtroTipo by remember { mutableStateOf("GASTOS") } // "GASTOS", "TODOS", "INGRESOS", "NOMINAS", "AHORRO"
     var filtroCategoria by remember { mutableStateOf<String?>(null) } // null = Todas las categorías
     var expandedFiltroCategoria by remember { mutableStateOf(false) }
     var mostrarBuscador by remember { mutableStateOf(false) }
@@ -1324,7 +1324,7 @@ fun HomeScreen(viewModel: GastosViewModel) {
                 }
             }
 
-            // Filtros rápidos por Tipo (Todos / Ingresos / Gastos / Nóminas / Ahorro)
+            // Filtros rápidos por Tipo (Gastos / Todos / Ingresos / Nóminas / Ahorro)
             if (gastosDelMes.isNotEmpty()) {
                 item {
                     val numIngresos = remember(gastosDelMes) { gastosDelMes.count { it.esIngreso } }
@@ -1338,11 +1338,6 @@ fun HomeScreen(viewModel: GastosViewModel) {
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = filtroTipo == "TODOS",
-                            onClick = { filtroTipo = "TODOS" },
-                            label = { Text("Todos (${gastosDelMes.size})", fontSize = 12.sp) }
-                        )
                         FilterChip(
                             selected = filtroTipo == "GASTOS",
                             onClick = {
@@ -1361,6 +1356,11 @@ fun HomeScreen(viewModel: GastosViewModel) {
                                 )
                             },
                             label = { Text("Gastos ($numGastos)", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = filtroTipo == "TODOS",
+                            onClick = { filtroTipo = "TODOS" },
+                            label = { Text("Todos (${gastosDelMes.size})", fontSize = 12.sp) }
                         )
                         FilterChip(
                             selected = filtroTipo == "INGRESOS",
